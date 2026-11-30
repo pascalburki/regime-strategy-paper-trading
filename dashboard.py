@@ -149,6 +149,49 @@ if len(perf_df) > 1:
     gap = leader["Return (%)"] - laggard["Return (%)"]
     st.caption(f"Currently leading: **{leader['Strategy']}** by {gap:.3f} percentage points over {laggard['Strategy']}. Early days — this gap will move around a lot until more history builds up.")
 
+V2_START = pd.Timestamp("2026-11-17")
+
+st.subheader("Since Strategy v2 (Nov 17, 2026)")
+st.caption("Return measured from each series' equity on the v2 start date (the last entry on or before Nov 17, 2026) to its latest entry.")
+
+
+def since_v2(df):
+    df = df.drop_duplicates(subset="date", keep="last").sort_values("date")
+    base = df[df["date"] <= V2_START]
+    if len(base) == 0:
+        return None
+    start_equity = base["equity"].iloc[-1]
+    latest_equity = df["equity"].iloc[-1]
+    return start_equity, latest_equity, (latest_equity - start_equity) / start_equity * 100
+
+
+v2_rows = []
+for name, df in [("5-asset (real, live)", real_clean), ("Buy & Hold (shadow)", shadow_buyhold)]:
+    if df is None or len(df) == 0:
+        continue
+    result = since_v2(df)
+    if result is None:
+        continue
+    start_equity, latest_equity, ret = result
+    v2_rows.append({"Strategy": name, "Equity at v2 start": start_equity, "Current Equity": latest_equity, "Return (%)": ret})
+
+if len(v2_rows) == 2:
+    v2_rows.append({
+        "Strategy": "Difference (live − buy & hold)",
+        "Equity at v2 start": None,
+        "Current Equity": None,
+        "Return (%)": v2_rows[0]["Return (%)"] - v2_rows[1]["Return (%)"],
+    })
+
+if v2_rows:
+    v2_df = pd.DataFrame(v2_rows)
+    for c in ["Equity at v2 start", "Current Equity"]:
+        v2_df[c] = v2_df[c].apply(lambda x: "" if pd.isna(x) else f"${x:,.2f}")
+    v2_df["Return (%)"] = v2_df["Return (%)"].apply(lambda x: f"{x:+.3f}%")
+    st.dataframe(v2_df, use_container_width=True, hide_index=True)
+else:
+    st.info("No data on or before the v2 start date yet.")
+
 st.subheader("Regime History")
 st.dataframe(log[["date", "regime", "target_exposure", "action"]].sort_values("date", ascending=False), use_container_width=True)
 
