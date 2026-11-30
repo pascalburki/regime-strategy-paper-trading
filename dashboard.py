@@ -1,10 +1,3 @@
-"""
-Regime Strategy Dashboard — reads strategy_log.csv (committed by the
-GitHub Actions workflow) and displays the running paper-trading results.
-
-Deploy for free at https://share.streamlit.io by connecting this repo.
-"""
-
 import streamlit as st
 import pandas as pd
 

@@ -1,28 +1,3 @@
-"""
-Independent Regime Comparison: SPY, QQQ, GLD, TLT, XOM
-=========================================================
-Purpose: check whether each asset's OWN regime behavior actually
-matches what the live strategy currently assumes -- that SPY's
-regime signal is a fair stand-in for all 5 assets.
-
-Run this yourself (needs real internet access to Yahoo Finance, which
-the sandbox I write code in doesn't have -- see setup steps below):
-
-    pip install yfinance numpy pandas hmmlearn matplotlib --break-system-packages
-    python3 asset_regime_comparison.py
-
-What it does:
-1. Pulls real historical data for all 5 assets independently
-2. Runs the SAME walk-forward HMM on each one separately (the exact
-   same method your live strategy already uses for SPY -- just
-   applied to every asset on its own, not borrowed from SPY)
-3. Compares how often each asset's OWN regime disagrees with SPY's
-   regime on the same trading day
-4. Plots all 5 regime timelines stacked, so you can see visually
-   where they diverge
-5. Saves the raw regime data to a CSV for further digging
-"""
-
 import numpy as np
 import pandas as pd
 import yfinance as yf
@@ -35,8 +10,6 @@ WALKFORWARD_HMM_START = pd.Timestamp('2015-01-01')
 
 
 def run_walkforward(df_clean, start_date):
-    """Same validated walk-forward logic as the main strategy script --
-    kept identical so this comparison is apples-to-apples."""
     current_date = start_date
     all_states = []
 
@@ -77,7 +50,6 @@ def run_walkforward(df_clean, start_date):
 
 
 def get_regime_series(symbol):
-    """Pull real data for one asset and run its OWN walk-forward HMM."""
     today = pd.Timestamp.today()
     df = yf.download(symbol, start=DATA_HISTORY_START,
                       end=(today + pd.Timedelta(days=1)).strftime('%Y-%m-%d'))

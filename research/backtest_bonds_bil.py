@@ -1,19 +1,3 @@
-"""
-Test of two Strategy v2 ideas, written down before running:
-
-1. BIL in stress: money the strategy does not invest earns the T-bill rate (BIL)
-   instead of sitting in cash at 0%.
-2. Bonds only when they protect: TLT is held only while its 63-day correlation
-   with SPY is negative. Otherwise its share goes to BIL.
-
-Expectation before testing: (1) adds a little return with no extra risk.
-(2) lowers losses in 2021-2026, when stocks and bonds fell together.
-
-Everything else matches the live strategy (v1.1): same HMM regimes, live-replica
-decode, calm 1.0x, moderate 1.0x, stress 0x, one-day lag, 5 bps costs.
-The 63-day window is fixed in advance and is not tuned.
-"""
-
 import argparse
 import os
 import sys

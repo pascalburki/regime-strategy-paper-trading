@@ -1,18 +1,3 @@
-"""
-Regime Strategy — Alpaca Paper Trading Runner
-Uses a validated HMM walk-forward exposure strategy (calm 1.2x /
-moderate 1.0x / stress 0x) on SPY, submitting real rebalancing
-orders to an Alpaca PAPER account — so Alpaca's own engine handles
-fills, position tracking, and portfolio value, instead of manually
-simulating it in Python.
-
-SETUP:
-1. Free Alpaca account: https://alpaca.markets
-2. Get your paper trading API key + secret from the Alpaca dashboard
-3. pip install alpaca-py yfinance numpy pandas hmmlearn --break-system-packages
-4. Set ALPACA_KEY and ALPACA_SECRET as environment variables (or GitHub Secrets)
-"""
-
 import os
 import yfinance as yf
 import numpy as np
@@ -33,7 +18,6 @@ LOG_FILE = "strategy_log.csv"
 
 
 def run_walkforward(df_clean, start_date):
-    """Same validated walk-forward logic as the original script."""
     current_date = start_date
     all_states = []
 
@@ -74,7 +58,6 @@ def run_walkforward(df_clean, start_date):
 
 
 def get_current_regime():
-    """Fetch real SPY data and run the walk-forward HMM to get today's regime."""
     today = pd.Timestamp(datetime.date.today())
     df = yf.download(SYMBOL, start=DATA_HISTORY_START, end=(today + pd.Timedelta(days=1)).strftime('%Y-%m-%d'))
     df.columns = df.columns.get_level_values(0)
@@ -95,18 +78,6 @@ def get_current_regime():
 
 
 def rebalance_to_target(trading_client, target_exposure_pct):
-    """Adjust the Alpaca paper position to match the target exposure
-    (e.g. 1.2 = 120% of equity in SPY, 0.0 = fully out).
-
-    Uses dollar-based (notional) orders rather than calculating share counts
-    manually — Alpaca supports fractional shares, so this removes an entire
-    class of price-fetching and rounding bugs. Verified via current Alpaca
-    documentation (checked in a separate research session): all Alpaca
-    accounts open as margin accounts, and any account with $2,000+ equity
-    gets standard Reg T margin (2x overnight buying power) automatically —
-    paper accounts start well above that threshold, so 1.2x exposure is
-    comfortably within normal limits. No separate margin check needed.
-    """
     account = trading_client.get_account()
     equity = float(account.equity)
     target_value = equity * target_exposure_pct

@@ -1,17 +1,3 @@
-"""
-Shadow Tracker — Buy-and-Hold Benchmark (No Real Trades, No Regime Timing)
-Simplest possible comparison: what would $100k be worth just holding the
-same 5-asset universe (SPY, QQQ, GLD, TLT, XOM) equally-weighted, always
-at 1.0x exposure, with no regime-based timing at all?
-
-This is the honest baseline every "smart" strategy has to actually beat.
-No HMM, no regime detection needed -- that's the whole point of buy-and-hold.
-
-No ALPACA_KEY needed. No orders submitted, ever. Pure computation + a log file.
-
-SETUP: pip install yfinance numpy pandas --break-system-packages
-"""
-
 import os
 import yfinance as yf
 import numpy as np
@@ -25,16 +11,6 @@ STARTING_EQUITY = 100000.0
 
 
 def get_latest_trading_day_return():
-    """Equal-weighted close-to-close return for the most recent TRADING day in
-    the downloaded data, together with that day's date taken from the price
-    index -- never from the calendar.
-
-    FIX (2026-10-03): the old version took the latest available return and
-    labelled it with today's calendar date. Any run on a weekend, on a market
-    holiday, or a second run on the same day re-applied the same return and
-    compounded it into the equity curve (e.g. 2026-09-07, Labor Day, repeated
-    Friday's -0.51%; 2026-09-26, a Saturday, repeated Thursday's -0.23%).
-    """
     today = pd.Timestamp(datetime.date.today())
     start = (today - pd.Timedelta(days=10)).strftime('%Y-%m-%d')
     end = (today + pd.Timedelta(days=1)).strftime('%Y-%m-%d')
@@ -49,7 +25,6 @@ def get_latest_trading_day_return():
 
 
 def already_logged(trading_date):
-    """True if this trading day is already in the log (repeat run, weekend, holiday)."""
     if not os.path.isfile(LOG_FILE):
         return False
     df = pd.read_csv(LOG_FILE)

@@ -1,41 +1,3 @@
-"""
-Backtest: Asset-Specific Regime Signals vs Shared SPY Signal
-===============================================================
-Purpose: now that asset_regime_comparison.py proved QQQ/GLD/TLT/XOM
-disagree with SPY's regime 7-36% of the time, this actually tests
-whether giving each asset its OWN regime signal produces a better
-portfolio than the current approach (SPY's regime driving all 5).
-
-Run this yourself (needs real internet access -- same limitation as
-asset_regime_comparison.py, the sandbox I write this in can't reach
-Yahoo Finance):
-
-    pip install yfinance numpy pandas hmmlearn --break-system-packages
-    python3 backtest_asset_specific_signals.py
-
-What it does:
-1. Pulls real historical data for all 5 assets
-2. Runs each asset's OWN independent walk-forward HMM (same as
-   asset_regime_comparison.py -- reused directly, not rebuilt)
-3. Builds THREE parallel equity curves over the same historical period:
-   a) CURRENT approach: SPY's regime sets exposure for all 5 assets
-   b) ASSET-SPECIFIC: each asset's OWN regime sets its own exposure
-   c) BUY & HOLD: no timing at all, equal-weighted, always 1.0x
-4. Prints total return, annualized Sharpe ratio, and max drawdown for
-   all three, so you can see directly whether asset-specific signals
-   actually help or not -- not just assume they would.
-
-HONEST LIMITATIONS, stated up front:
-- This is a backtest, not a live result -- same walk-forward
-  discipline as the live strategy (never trains on future data), but
-  still historical simulation, not proof of future performance.
-- Trading costs, slippage, and the rebalancing-band/stop-loss logic
-  from the live script are NOT included here -- this isolates just the
-  regime-signal question, deliberately kept simple so the comparison
-  is clean. Don't treat these exact return numbers as what live
-  trading would have produced.
-"""
-
 import numpy as np
 import pandas as pd
 import yfinance as yf
@@ -49,8 +11,6 @@ STARTING_EQUITY = 100000.0
 
 
 def run_walkforward(df_clean, start_date):
-    """Identical to the live strategy and asset_regime_comparison.py --
-    kept the same everywhere so every comparison is apples-to-apples."""
     current_date = start_date
     all_states = []
 
@@ -91,7 +51,6 @@ def run_walkforward(df_clean, start_date):
 
 
 def get_price_and_regime(symbol):
-    """Pull real data, compute daily returns, and this asset's own regime."""
     today = pd.Timestamp.today()
     df = yf.download(symbol, start=DATA_HISTORY_START,
                       end=(today + pd.Timedelta(days=1)).strftime('%Y-%m-%d'))
@@ -109,8 +68,6 @@ def get_price_and_regime(symbol):
 
 
 def build_equity_curve(daily_returns_by_asset, exposures_by_asset, shared_dates):
-    """Equal-weighted portfolio: each asset's daily return, scaled by that
-    day's target exposure, averaged across all 5 assets, compounded."""
     n_assets = len(daily_returns_by_asset)
     equity = STARTING_EQUITY
     curve = []

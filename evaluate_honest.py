@@ -1,55 +1,3 @@
-"""
-evaluate_honest.py -- honest re-evaluation of the regime strategy
-=================================================================
-Same HMM, same exposure map, same five assets as the live strategy. What
-changes is HOW the backtest is scored. Each step removes one way a backtest
-can look better than live trading could be:
-
-  A. PUBLISHED   decode each whole month at once (Viterbi over the month),
-                 apply the exposure to the SAME day's return.
-  B. + LAG       exposure decided at the close of day t earns day t+1's
-                 return (live orders go in after the close).
-  C. LIVE REPLICA  the label for day t decodes only the current month's data
-                 through day t, restarting every month -- exactly what
-                 get_current_regime() does live.
-  D. FULL-HISTORY  the label for day t decodes ALL history through day t with
-                 the fitted model. Still causal, and consistent with how the
-                 model was trained.
-  E. D + RELABEL   as D, but states are relabelled each refit by fitted
-                 volatility (lowest = calm, highest = stress).
-
-WHY D AND E EXIST (found on 2026-10-03)
-  * EM collapses the fitted start-state probabilities to one-hot (the state of
-    the first 2010 observation). Restarting the decode every month therefore
-    forces each month to START in that one state, whatever the market was
-    actually doing -- so early-month labels in C are largely an artifact.
-  * With fixed initial parameters, the fitted states are not guaranteed to
-    keep the order calm < moderate < stress. The script counts refits where
-    the fitted volatility order differs from the state index (a "swap").
-    Relabelling (E) removes that dependence.
-
-BASELINES (the strategy sits above 1.0x on most days, so plain buy-and-hold
-is not the only yardstick):
-  - Buy & hold 1.0x
-  - Buy & hold at the live replica's AVERAGE exposure ("matched leverage")
-
-FRICTIONS (scenario "with frictions"): turnover cost in basis points per unit
-of exposure traded, plus financing on exposure above 1.0x.
-  ASSUMPTIONS, not measurements: 5 bps, 4% a year. Edit SCENARIOS to taste.
-
-PERIODS are chronological blocks. They are NOT a clean holdout: the rules
-were chosen with the full sample in view, so TEST is "later and untouched by
-re-tuning from here on", not "never seen". The only genuinely out-of-sample
-evidence is the live paper account from 2026-08-24 onward.
-
-USAGE
-  pip install yfinance numpy pandas hmmlearn
-  python3 evaluate_honest.py                 # real data (needs internet)
-  python3 evaluate_honest.py --synthetic     # smoke test, fake data, no internet
-Writes results/metrics.csv and results/daily_returns.csv. Each month is fit
-once and decoded every way, so runtime is roughly the cost of ~140 HMM fits.
-"""
-
 import argparse
 import logging
 import os
@@ -78,7 +26,6 @@ SCENARIOS = {
 
 
 def make_model():
-    """Identical configuration to the live strategy."""
     m = GaussianHMM(n_components=3, covariance_type="diag", random_state=3,
                     n_iter=200, tol=0.01, init_params="")
     m.startprob_ = np.array([0.34, 0.33, 0.33])
@@ -98,12 +45,6 @@ DECODINGS = ("smoothed", "causal", "causal_full")
 
 
 def walkforward_regimes(feat, start):
-    """Monthly refit on past data only. Each month is fit ONCE and decoded
-    three ways from that same fit, plus a volatility-relabelled copy of each:
-      smoothed     whole month decoded at once (published backtest)
-      causal       day t decoded from this month's data through t (live replica)
-      causal_full  day t decoded from ALL history through t
-    Returns ({name: labels}, diagnostics)."""
     X = feat.values
     cur = pd.Timestamp(start)
     out = {d + sfx: [] for d in DECODINGS for sfx in ("", "+relabel")}
@@ -144,8 +85,6 @@ def walkforward_regimes(feat, start):
 
 
 def exposures(regime, spy_close):
-    """Pure regime exposure, and regime + trend filter (calm is capped to 1.0x
-    when SPY is at or below its own 50-day average)."""
     ma = spy_close.rolling(TREND_WINDOW).mean()
     up = (spy_close > ma).reindex(regime.index)
     e_reg = regime.map(EXPOSURE).astype(float)
@@ -182,8 +121,6 @@ def load_real_prices():
 
 
 def synthetic_prices(start="2011-01-03", end="2019-12-31", seed=1):
-    """SMOKE-TEST DATA ONLY. Regime-switching volatility, five correlated
-    assets. Proves the pipeline runs; says nothing about real performance."""
     rng = np.random.default_rng(seed)
     idx = pd.bdate_range(start, end)
     T = len(idx)

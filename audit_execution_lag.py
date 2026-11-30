@@ -1,39 +1,3 @@
-"""
-audit_execution_lag.py -- offline audit of backtest_directional_filter.csv
-===========================================================================
-Needs only pandas + numpy and the committed CSV. No internet, no HMM.
-
-WHY THIS EXISTS
-The published backtest applies the exposure decided from day T's data to day
-T's OWN return. In live trading the script runs after the close and orders
-fill the next session, so exposure decided on day T earns day T+1's return.
-That one-day timing gap flatters a backtest, because the regime signal is
-built from returns (and a 20-day volatility that includes day T) -- a big
-down day pushes the signal toward "stress" and the backtest dodges that very
-day.
-
-HOW IT WORKS WITHOUT RAW PRICES
-The strategy applies one exposure to all five assets, so each day:
-    strategy_return = exposure x buy_and_hold_return
-Dividing the two saved equity curves' daily returns therefore recovers the
-exposure the backtest actually used. Sanity check: only 1.15 / 1.00 / 0.00
-should appear. Then we rebuild the curves with exposure lagged one day.
-
-WHAT IT PRINTS
-1. Published (same-day) vs 1-day-lag results, per period and full sample
-2. A leverage-matched buy-and-hold baseline (same average exposure), because
-   the strategy sits above 1.0x on most days -- some "edge" is just leverage
-3. Block-bootstrap ranges for the Sharpe differences that matter
-
-LIMITS (stated plainly)
-- Close-to-close lag is a proxy; live fills happen at the next open.
-- No trading costs or financing on the extra 0.15x (see evaluate_honest.py).
-- The period labels are chronological blocks, NOT a clean holdout: the rules
-  were chosen with the full sample in view.
-
-Run:  python3 audit_execution_lag.py [path/to/backtest_directional_filter.csv]
-"""
-
 import sys
 import numpy as np
 import pandas as pd
@@ -49,7 +13,6 @@ rng = np.random.default_rng(7)
 
 
 def recover_exposure(strategy_ret, bh_ret):
-    """exposure_t = strategy_ret_t / buy_and_hold_ret_t, where bh is not ~0."""
     ok = bh_ret.abs() > 1e-4
     e = pd.Series(np.nan, index=bh_ret.index)
     e[ok] = (strategy_ret[ok] / bh_ret[ok]).round(2)
@@ -68,7 +31,6 @@ def stats(ret):
 
 
 def block_bootstrap_sharpe_diff(a, b, block=21, n=2000):
-    """Paired moving-block bootstrap of Sharpe(a) - Sharpe(b)."""
     d = pd.concat([a, b], axis=1).dropna().values
     T = len(d)
     starts_max = T - block

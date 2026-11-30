@@ -1,20 +1,3 @@
-"""
-Shadow Tracker — 4-Asset Portfolio (No Real Trades)
-Runs the same regime signal as the live strategy, but instead of submitting
-real Alpaca orders, it simulates what a 4-asset portfolio (SPY, QQQ, GLD,
-XOM -- no TLT) would be worth, starting from the same $100k baseline as
-the real account.
-
-This exists purely to compare, day by day going forward, whether the
-5-asset (real, live) or 4-asset (shadow, simulated) version actually
-performs better -- not just in the historical backtest, but forward in
-real market conditions from today onward.
-
-No ALPACA_KEY needed. No orders submitted, ever. Pure computation + a log file.
-
-SETUP: pip install yfinance numpy pandas hmmlearn --break-system-packages
-"""
-
 import os
 import yfinance as yf
 import numpy as np
@@ -34,7 +17,6 @@ STARTING_EQUITY = 100000.0
 
 
 def run_walkforward(df_clean, start_date):
-    """Identical walk-forward logic to the live strategy -- same signal, fair comparison."""
     current_date = start_date
     all_states = []
 
@@ -95,16 +77,6 @@ def get_current_regime():
 
 
 def get_latest_trading_day_return():
-    """Equal-weighted close-to-close return for the most recent TRADING day in
-    the downloaded data, together with that day's date taken from the price
-    index -- never from the calendar.
-
-    FIX (2026-10-03): the old version took the latest available return and
-    labelled it with today's calendar date. Any run on a weekend, on a market
-    holiday, or a second run on the same day re-applied the same return and
-    compounded it into the equity curve (e.g. 2026-09-07, Labor Day, repeated
-    Friday's -0.51%; 2026-09-26, a Saturday, repeated Thursday's -0.23%).
-    """
     today = pd.Timestamp(datetime.date.today())
     start = (today - pd.Timedelta(days=10)).strftime('%Y-%m-%d')
     end = (today + pd.Timedelta(days=1)).strftime('%Y-%m-%d')
@@ -119,7 +91,6 @@ def get_latest_trading_day_return():
 
 
 def already_logged(trading_date):
-    """True if this trading day is already in the log (repeat run, weekend, holiday)."""
     if not os.path.isfile(LOG_FILE):
         return False
     df = pd.read_csv(LOG_FILE)
@@ -127,9 +98,6 @@ def already_logged(trading_date):
 
 
 def load_previous_exposure():
-    """Exposure decided at the PREVIOUS close. Today's return is earned by that
-    exposure, not by the one decided tonight (same-day application would
-    flatter the tracker). Defaults to 1.0x on the first run."""
     if not os.path.isfile(LOG_FILE):
         return 1.0
     df = pd.read_csv(LOG_FILE)

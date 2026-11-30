@@ -1,27 +1,3 @@
-"""
-rebuild_shadow_buyhold_log.py -- one-time repair of shadow_buyhold_log.csv
-==========================================================================
-The old tracker appended a row on EVERY run (manual runs, holidays, weekends)
-and re-applied the latest available return each time, so some days were
-compounded twice and some non-trading days were compounded at all. See the
-FIX note in run_shadow_buyhold.py.
-
-This script re-derives the benchmark from actual prices: exactly one row per
-real trading day from START_DATE onward, equal-weighted, compounded from
-BASE equity. It writes a NEW file and never overwrites the old log, so you can
-compare before replacing anything:
-
-    python3 rebuild_shadow_buyhold_log.py
-    # review, then:
-    mv shadow_buyhold_log.rebuilt.csv shadow_buyhold_log.csv
-
-START_DATE is the date of the first return the live 5-asset strategy earned
-(the first row of the old log). BASE matches STARTING_EQUITY in the tracker.
-
-Needs internet (yfinance). The core functions are pure so they can be tested
-offline with synthetic prices.
-"""
-
 import datetime
 import os
 
@@ -35,8 +11,6 @@ NEW_LOG = "shadow_buyhold_log.rebuilt.csv"
 
 
 def trading_day_returns(closes):
-    """closes: {symbol: Series of closes}. Equal-weighted daily return on days
-    every asset has a price -- non-trading days simply do not exist here."""
     rets = pd.concat({s: c.pct_change(fill_method=None) for s, c in closes.items()}, axis=1)
     return rets.dropna().mean(axis=1)
 

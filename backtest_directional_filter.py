@@ -1,50 +1,3 @@
-"""
-Backtest: Regime + Directional Trend Filter
-==============================================
-Purpose: test whether adding a simple trend check on top of the existing
-volatility regime fixes the real, live problem diagnosed Sept 2026 --
-the regime read "calm" on 18 of 19 trading days from Aug 24-Sep 18 2026
-while equity quietly drifted down ~1.2%, because "calm" measures
-volatility, not direction.
-
-THE RULE BEING TESTED:
-  calm + price above its own 50-day moving average -> 1.15x (unchanged)
-  calm + price BELOW its own 50-day moving average -> 1.0x  (capped down)
-  moderate -> 1.0x (unchanged)
-  stress   -> 0x   (unchanged)
-
-Only the ambiguous "calm" case changes. Moderate and stress already
-imply enough caution on their own -- calm is the one regime that says
-nothing about direction at all, which is exactly the gap this closes.
-
-Run this yourself (needs real internet access -- same limitation as the
-other two scripts, the sandbox I write this in can't reach Yahoo
-Finance):
-
-    pip install yfinance numpy pandas hmmlearn --break-system-packages
-    python3 backtest_directional_filter.py
-
-What it does:
-1. Pulls real historical SPY data (the signal driving the whole
-   portfolio, same as the live strategy)
-2. Runs the SAME walk-forward HMM as always -- unchanged
-3. Computes SPY's own 50-day moving average, using only data up to
-   each day (a rolling average is naturally walk-forward safe -- day T
-   only ever uses days T-49 through T, never the future)
-4. Builds two equity curves: CURRENT (pure regime, existing rule) vs
-   REGIME+TREND (the new rule above), plus a buy-and-hold benchmark
-5. Prints total return, Sharpe ratio, and max drawdown for all three
-
-HONEST LIMITATIONS, same as before:
-- This isolates just the regime+trend question -- no trading costs,
-  slippage, rebalancing band, or stop loss included, so don't treat
-  these exact numbers as what live trading would have produced.
-- 50 days is a reasonable, common choice for a trend window, not
-  something exhaustively tuned -- if this shows promise, testing other
-  windows (20-day, 100-day) would be a reasonable next step, not
-  something to over-optimize on the first pass.
-"""
-
 import numpy as np
 import pandas as pd
 import yfinance as yf
@@ -59,8 +12,6 @@ STARTING_EQUITY = 100000.0
 
 
 def run_walkforward(df_clean, start_date):
-    """Identical to the live strategy -- kept the same everywhere so
-    every comparison is apples-to-apples."""
     current_date = start_date
     all_states = []
 
@@ -101,7 +52,6 @@ def run_walkforward(df_clean, start_date):
 
 
 def get_signal_data():
-    """Pull SPY data, compute regime AND the 50-day trend check."""
     today = pd.Timestamp.today()
     df = yf.download(SIGNAL_SYMBOL, start=DATA_HISTORY_START,
                       end=(today + pd.Timedelta(days=1)).strftime('%Y-%m-%d'))
@@ -130,8 +80,6 @@ def get_asset_returns(symbol):
 
 
 def build_equity_curve(daily_returns_by_asset, exposure_series, shared_dates):
-    """Equal-weighted portfolio: same exposure applied across all 5
-    assets each day (matches the live strategy's shared-signal design)."""
     n_assets = len(daily_returns_by_asset)
     equity = STARTING_EQUITY
     curve = []

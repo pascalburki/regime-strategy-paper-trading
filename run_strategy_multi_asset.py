@@ -1,39 +1,3 @@
-"""
-Regime Strategy — Multi-Asset Alpaca Paper Trading Runner
-Extends the validated single-asset (SPY-only) version to an equal-weighted
-5-asset portfolio (SPY, QQQ, GLD, TLT, XOM), using SPY's regime signal to
-drive exposure across all 5 equally -- matching the originally validated
-approach (0.57 vs 0.44 return, 0.84 vs 0.69 Sharpe vs buy-and-hold).
-
-VERSION 2 (Nov 17 2026), each change backtested first in evaluate_honest.py
-and research/backtest_bonds_bil.py:
-  * No leverage: calm exposure is 1.0x (was 1.15x). Leverage added about
-    +0.1%/yr while lowering the Sharpe ratio.
-  * Bonds only when they protect: TLT is held only while its 63-day
-    correlation with SPY is negative. Otherwise its share goes to BIL.
-  * T-bills instead of cash: whatever is not invested is held in BIL.
-  Backtest 2015-now with costs: Sharpe 0.987 -> 1.030, worst drawdown
-  -15.6% -> -14.1%. Block bootstrap: gain above 0 in 81.7% of paths
-  (encouraging, not statistically significant).
-
-SAFETY: every run of this script submits REAL orders to your Alpaca paper
-account, including manual "Run workflow" triggers. Use DRY_RUN to preview
-without touching the account:
-    DRY_RUN=true python3 run_strategy_multi_asset.py
-Only unset DRY_RUN once you've confirmed the preview looks right and you're
-ready for it to actually trade.
-
-REBALANCING BAND (added Aug 26 2026): only trades a position if it's drifted
-more than 3% off target. Before this, the script chased every tiny daily
-price move -- e.g. a real observed trade of "buy $23.08 notional SPY" on
-Aug 26, which is pure noise, not a meaningful rebalance. This band doesn't
-change the validated regime signal or exposure logic at all, just cuts
-noise trades around it.
-
-SETUP: pip install alpaca-py yfinance numpy pandas hmmlearn --break-system-packages
-Requires ALPACA_KEY and ALPACA_SECRET as environment variables.
-"""
-
 import os
 import yfinance as yf
 import numpy as np
@@ -66,7 +30,6 @@ TREND_WINDOW = 50
 
 
 def run_walkforward(df_clean, start_date):
-    """Same validated walk-forward logic as the original SPY-only script."""
     current_date = start_date
     all_states = []
 
@@ -107,9 +70,6 @@ def run_walkforward(df_clean, start_date):
 
 
 def get_current_regime():
-    """Fetch real SPY data, run the walk-forward HMM to get today's regime,
-    and also check today's directional trend (price vs. its own 50-day
-    moving average -- see TREND_WINDOW comment above for why)."""
     today = pd.Timestamp(datetime.date.today())
     df = yf.download(SIGNAL_SYMBOL, start=DATA_HISTORY_START, end=(today + pd.Timedelta(days=1)).strftime('%Y-%m-%d'))
     df.columns = df.columns.get_level_values(0)
@@ -134,8 +94,6 @@ def get_current_regime():
 
 
 def bonds_protect(current_date):
-    """True when TLT's 63-day return correlation with SPY is negative,
-    i.e. bonds are currently moving against stocks and act as a hedge."""
     start = (current_date - pd.Timedelta(days=200)).strftime('%Y-%m-%d')
     end = (current_date + pd.Timedelta(days=1)).strftime('%Y-%m-%d')
     px = yf.download([SIGNAL_SYMBOL, BOND_SYMBOL], start=start, end=end, auto_adjust=True)["Close"]
@@ -145,17 +103,12 @@ def bonds_protect(current_date):
 
 
 def has_open_order(trading_client, symbol):
-    """Check whether this symbol already has a pending order, so we never
-    submit a second reduction/order while the first one is still settling --
-    this is exactly what caused the original double-buy incident.
-    """
     request = GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[symbol])
     open_orders = trading_client.get_orders(filter=request)
     return len(open_orders) > 0
 
 
 def get_gap(trading_client, symbol, target_value):
-    """Compute how far a position is from its target, without trading yet."""
     try:
         position = trading_client.get_open_position(symbol)
         current_value = float(position.market_value)
@@ -166,11 +119,6 @@ def get_gap(trading_client, symbol, target_value):
 
 
 def reduce_position(trading_client, symbol, current_value, target_value):
-    """Reduce an existing position toward target using close_position with a
-    percentage. This is a risk-reducing action (deleveraging), so it isn't
-    blocked by the same buying-power checks a regular BUY/SELL order goes
-    through -- important for an account currently sitting at $0 buying power.
-    """
     pct_to_close = (1 - (target_value / current_value)) * 100
     action = f"close {pct_to_close:.2f}% of {symbol} (${current_value:,.2f} -> target ${target_value:,.2f})"
 
@@ -185,10 +133,6 @@ def reduce_position(trading_client, symbol, current_value, target_value):
 
 
 def increase_position(trading_client, symbol, gap):
-    """Buy into a position using notional (dollar) amount. Requires real
-    buying power, so this should only run after any reductions above have
-    had a chance to free up cash.
-    """
     action = f"buy ${gap:.2f} notional {symbol}"
 
     if DRY_RUN:
@@ -206,14 +150,6 @@ def increase_position(trading_client, symbol, gap):
 
 def check_drawdown_override(current_equity, lookback_days=DRAWDOWN_LOOKBACK_DAYS,
                               threshold_pct=DRAWDOWN_CAP_THRESHOLD_PCT):
-    """
-    Independent safety check, separate from the regime signal entirely.
-    Caps exposure at 1.0x (never levered up) if account equity has dropped
-    more than threshold_pct over the last lookback_days trading days,
-    regardless of what the regime says. Returns (triggered: bool,
-    recent_pct_change: float or None -- None only if there isn't enough
-    log history yet to evaluate).
-    """
     if not os.path.isfile(LOG_FILE):
         return False, None
 
