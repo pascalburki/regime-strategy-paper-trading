@@ -70,3 +70,4 @@ date,regime,target_exposure,action,equity,position_value_before,position_value_t
 2026-11-25,moderate,1.0,,91465.83,91554.214989,91465.83
 2026-11-27,moderate,1.0,,92673.01,92761.39037000001,92673.01
 2026-11-30,moderate,1.0,buy $818.62 notional TLT,93356.78,93445.16451300001,93356.78
+2026-12-02,moderate,1.0,"close 3.26% of QQQ ($19,335.92 -> target $18,705.24)",93526.2,94433.203771,93526.19999999998
