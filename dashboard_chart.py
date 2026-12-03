@@ -166,7 +166,7 @@ const chartOpts = (bottom) => ({autoSize:true, layout:{background:{type:"solid",
     timeScale:{borderColor:css("--line"),timeVisible:true,secondsVisible:false,rightOffset:4,minBarSpacing:0.5,visible:true},
     handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:true}});
 const cmpWrap = document.createElement("div"); cmpWrap.className = "pane";
-cmpWrap.innerHTML = `<div class="head"><div class="name">Compare · % change since the left edge of the chart</div><div class="ohlc" id="cmpLeg"></div></div><div class="c" style="height:${P.hCmp}px"></div>`;
+cmpWrap.innerHTML = `<div class="head"><div class="name">Compare · the same 100k put into each one at the left edge of the chart</div><div class="ohlc" id="cmpLeg"></div></div><div class="c" style="height:${P.hCmp}px"></div>`;
 document.getElementById("panes").appendChild(cmpWrap);
 const cmp = LW.createChart(cmpWrap.querySelector(".c"), chartOpts(0.06));
 cmp.priceScale("right").applyOptions({mode:LW.PriceScaleMode.Percentage});
@@ -246,7 +246,7 @@ function cmpLegend(p){
     const first = x.cur.find(b => tnum(b.time) >= a); const bar = (p && p.time !== undefined) ? x.map.get(p.time) : x.cur[x.cur.length-1];
     if (!first || !bar) continue;
     const ch = bar.close/first.close - 1;
-    parts.push({ch, html:`<span style="color:${SW[x.i%SW.length]};font-weight:700">${x.p.short||x.p.name}</span> <span class="${ch>=0?'pos':'neg'}">${pct(ch)}</span>`});
+    parts.push({ch, html:`<span style="color:${SW[x.i%SW.length]};font-weight:700">${x.p.short||x.p.name}</span> <span class="${ch>=0?'pos':'neg'}">${pct(ch)}</span> <span style="color:var(--muted)">(100k → ${Math.round(100000*(1+ch)/1000)}k)</span>`});
   }
   parts.sort((u,v) => v.ch - u.ch);
   document.getElementById("cmpLeg").innerHTML = parts.map(q => q.html).join(" &nbsp; ");

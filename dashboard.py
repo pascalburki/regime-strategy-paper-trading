@@ -253,9 +253,11 @@ elif view == "V7 live":
         ft = pd.to_datetime(trades["filled_at"], utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None)
         events = [{"time": t, "side": s, "label": sym} for t, s, sym in zip(ft, trades["side"], trades["symbol"])]
     spy = spy_daily((eq.index[0] if len(eq) else pd.Timestamp.today()) - pd.Timedelta(days=400))
-    start = (eq.index[0] if len(eq) else pd.Timestamp.today()) - pd.Timedelta(days=400)
-    show_chart({"name": "V7 · paper account value", "short": "V7", "payload": dc.series_payload(equity_candles(eq) if len(eq) >= 2 else None, intraday_candles(intra), events),
-                "note": "No V7 account history yet."}, asset_panes(lambda tk: asset_daily(tk, start)), theme, default_range="3M")
+    started = len(eq) >= 2
+    start = eq.index[0] if started else pd.Timestamp.today() - pd.Timedelta(days=400)
+    trim = (lambda d: d.loc[start:] if d is not None else None) if started else (lambda d: d)
+    show_chart({"name": "V7 · paper account value", "short": "V7", "payload": dc.series_payload(equity_candles(eq) if started else None, intraday_candles(intra), events),
+                "note": "No V7 account history yet."}, asset_panes(lambda tk: trim(asset_daily(tk, start))), theme, default_range="All" if started else "3M")
     tabs = st.tabs(["Trades", "Monthly / yearly returns", "Daily log"])
     with tabs[0]:
         if trades is None or trades.empty:
