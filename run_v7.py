@@ -177,6 +177,8 @@ def main():
         sys.exit(f"HALT file present ({HALT_FILE}): trading is paused. Delete the file to resume.")
     _, cfg, desc = catalog.STRATEGIES[STRATEGY]
     client = None if args.equity is not None else alpaca_client(required=False)
+    if live and client is None:
+        sys.exit("Refusing to trade: no Alpaca keys (ALPACA_V7_KEY / ALPACA_V7_SECRET) found.")
     if client is None and args.equity is None:
         args.equity = 100000.0
         print("No Alpaca keys found: simulating a $100,000 account with no positions.\n")
@@ -223,7 +225,8 @@ def main():
         print(f"NOTE: buys need more buying power than the account has before sells fill; buys scaled to {k:.0%}, the rest follows next session.")
     if client is not None and live:
         if already_traded(last.date()):
-            sys.exit(f"Already traded on the signals of {last.date()} (found in {os.path.relpath(DAILY_LOG)}): nothing to do.")
+            print(f"\nAlready traded on the signals of {last.date()} (market holiday or repeated run): nothing to do.")
+            return
         pending = open_orders(client)
         if pending:
             problems.append(f"{len(pending)} order(s) still open from before ({', '.join(o.symbol for o in pending)}); check tools/check_open_orders.py")
