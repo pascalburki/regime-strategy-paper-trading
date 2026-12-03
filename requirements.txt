@@ -5,3 +5,6 @@ pandas
 hmmlearn
 streamlit
 altair
+scipy
+matplotlib
+pyarrow

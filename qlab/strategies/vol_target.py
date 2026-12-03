@@ -17,7 +17,7 @@ class Config:
     weight_lookback: int = 63
     target_vol: float = 0.09
     vol_lookback: int = 63
-    max_exposure: float = 1.5
+    max_exposure: float = 2.0
     brake: bool = True
     brake_mode: str = "binary"
     brake_on: float = 0.50
