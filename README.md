@@ -186,7 +186,7 @@ The backtests work in percentages. Each holding is a share of the portfolio, eac
 ## Setup
 
 ```
-pip install -r requirements.txt
+pip install -r requirements-v7.txt
 ```
 
 Alpaca keys go in a `.env` file in the project folder (it is git-ignored, so it is never committed), pointing at a paper trading account, never a live one:
@@ -196,7 +196,7 @@ ALPACA_V7_KEY=...
 ALPACA_V7_SECRET=...
 ```
 
-For a scheduled run on GitHub, the same two names go in the repository's Actions secrets. `requirements.txt` pins exact package versions so the HMM fits the same way everywhere (Python 3.11; on Streamlit Community Cloud, choose Python 3.11 in the app settings).
+For a scheduled run on GitHub, the same two names go in the repository's Actions secrets. `requirements.txt` is the light list for the dashboard (any recent Python, used by Streamlit Community Cloud). `requirements-v7.txt` pins exact versions for running V7 and the research (Python 3.11), so the HMM fits the same way everywhere: `pip install -r requirements-v7.txt`.
 
 ```
 python3 tools/check_account.py                     # equity, buying power, positions
