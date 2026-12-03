@@ -210,10 +210,21 @@ function setRange(r){
   const conv = x => typeof ref[0].time === "number" ? x : new Date(x*1000).toISOString().slice(0,10);
   charts().forEach(c => { try { c.timeScale().setVisibleRange({from:conv(from), to:ref[ref.length-1].time}); } catch(e){} });
 }
+let mode = "usd";
+const usdFmt = p => "$" + Math.round(100000 * (1 + p / 100)).toLocaleString();
+const pctFmt = p => (p >= 0 ? "+" : "") + p.toFixed(2) + "%";
 function setMode(m){
-  const pm = {price:LW.PriceScaleMode.Normal, pct:LW.PriceScaleMode.Percentage, log:LW.PriceScaleMode.Logarithmic}[m];
-  panes.forEach(x => x.chart.priceScale("right").applyOptions({mode:pm}));
+  mode = m;
+  const pm = {usd:LW.PriceScaleMode.Percentage, price:LW.PriceScaleMode.Normal, pct:LW.PriceScaleMode.Percentage, log:LW.PriceScaleMode.Logarithmic}[m];
+  const f = m === "usd" ? usdFmt : pctFmt;
+  panes.forEach(x => { x.chart.priceScale("right").applyOptions({mode:pm}); x.chart.applyOptions({localization:{percentageFormatter:f}}); });
+  cmp.applyOptions({localization:{percentageFormatter:f}});
   document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on", b.dataset.v===m));
+  legend(null);
+}
+function firstVisible(x){
+  const r = x.chart.timeScale().getVisibleRange(); if (!r || !x.cur.length) return x.cur[0];
+  const a = tnum(r.from); return x.cur.find(b => tnum(b.time) >= a) || x.cur[0];
 }
 function calc(data, range){
   if (!range || !data.length) return null;
@@ -223,7 +234,10 @@ function calc(data, range){
   let peak = -Infinity, mdd = 0; const rs = [];
   for (let i=0;i<v.length;i++){ peak = Math.max(peak, v[i].high); mdd = Math.min(mdd, v[i].low/peak - 1); if (i>0) rs.push(v[i].close/v[i-1].close - 1); }
   const m = rs.reduce((s,x)=>s+x,0)/rs.length, sd = Math.sqrt(rs.reduce((s,x)=>s+(x-m)*(x-m),0)/Math.max(rs.length-1,1));
-  return {ret: v[v.length-1].close/v[0].open - 1, mdd, sh: sd>0 ? m/sd*Math.sqrt(P.barsPerYear[tf]) : NaN, vol: sd*Math.sqrt(P.barsPerYear[tf]), from: v[0].time, to: v[v.length-1].time};
+  const ret = v[v.length-1].close/v[0].open - 1, yrs = (tnum(v[v.length-1].time) - tnum(v[0].time)) / (365.25*86400);
+  const cagr = yrs >= 0.5 ? Math.pow(1 + ret, 1/yrs) - 1 : NaN;
+  return {ret, cagr, calmar: (mdd < 0 && !isNaN(cagr)) ? cagr/Math.abs(mdd) : NaN, mdd, sh: sd>0 ? m/sd*Math.sqrt(P.barsPerYear[tf]) : NaN,
+          vol: sd*Math.sqrt(P.barsPerYear[tf]), from: v[0].time, to: v[v.length-1].time};
 }
 function update(){
   const range = panes[0].chart.timeScale().getVisibleRange() || (vis()[0] && vis()[0].chart.timeScale().getVisibleRange());
@@ -235,8 +249,9 @@ function update(){
   }
   rows.sort((a,b) => b.ret - a.ret);
   const span = rows.length ? `${typeof rows[0].from==="number"?new Date(rows[0].from*1000).toISOString().slice(0,16).replace("T"," "):rows[0].from} → ${typeof rows[0].to==="number"?new Date(rows[0].to*1000).toISOString().slice(0,16).replace("T"," "):rows[0].to}` : "";
-  document.getElementById("rank").innerHTML = rows.length ? `<table><tr><th>Ranking for the visible period (${span})</th><th>Return</th><th>Max drawdown</th><th>Volatility</th><th>Sharpe</th></tr>` +
-    rows.map((r,k) => `<tr><td>${k+1}. <span class="sw" style="background:${SW[r.i%SW.length]}"></span>${r.name}</td><td class="${r.ret>=0?'pos':'neg'}">${pct(r.ret)}</td><td class="neg">${pct(r.mdd)}</td><td>${(r.vol*100).toFixed(1)}%</td><td>${isNaN(r.sh)?'–':r.sh.toFixed(2)}</td></tr>`).join("") + "</table>" : "";
+  const num = (v, d) => isNaN(v) ? "–" : v.toFixed(d);
+  document.getElementById("rank").innerHTML = rows.length ? `<table><tr><th>Ranking for the visible period (${span})</th><th>$100k became</th><th>Return</th><th>CAGR</th><th>Max drawdown</th><th>Calmar</th><th>Volatility</th><th>Sharpe</th></tr>` +
+    rows.map((r,k) => `<tr><td>${k+1}. <span class="sw" style="background:${SW[r.i%SW.length]}"></span>${r.name}</td><td class="${r.ret>=0?'pos':'neg'}">$${Math.round(100000*(1+r.ret)).toLocaleString()}</td><td class="${r.ret>=0?'pos':'neg'}">${pct(r.ret)}</td><td>${isNaN(r.cagr)?'–':pct(r.cagr)}</td><td class="neg">${pct(r.mdd)}</td><td>${num(r.calmar,2)}</td><td>${(r.vol*100).toFixed(1)}%</td><td>${num(r.sh,2)}</td></tr>`).join("") + "</table>" : "";
 }
 function cmpLegend(p){
   const range = cmp.timeScale().getVisibleRange(); if (!range) return;
@@ -257,13 +272,18 @@ function legend(p){
     if (!bar){ x.ohlc.innerHTML = ""; continue; }
     const ch = bar.close/bar.open - 1;
     const t = typeof bar.time === "number" ? new Date(bar.time*1000).toISOString().replace("T"," ").slice(0,16) : bar.time;
-    x.ohlc.innerHTML = `${t} &nbsp;O <b>${fmt(bar.open)}</b> H <b>${fmt(bar.high)}</b> L <b>${fmt(bar.low)}</b> C <b>${fmt(bar.close)}</b> <span class="${ch>=0?'pos':'neg'}">${pct(ch)}</span>`;
+    if (mode === "usd"){
+      const f0 = firstVisible(x), k = f0 ? 100000 / f0.close : 1, tot = f0 ? bar.close / f0.close - 1 : 0;
+      x.ohlc.innerHTML = `${t} &nbsp;$100k invested at the left edge is now <b>$${Math.round(bar.close*k).toLocaleString()}</b> <span class="${tot>=0?'pos':'neg'}">${pct(tot)}</span> · day <span class="${ch>=0?'pos':'neg'}">${pct(ch)}</span> · H <b>$${Math.round(bar.high*k).toLocaleString()}</b> L <b>$${Math.round(bar.low*k).toLocaleString()}</b>`;
+    } else {
+      x.ohlc.innerHTML = `${t} &nbsp;O <b>${fmt(bar.open)}</b> H <b>${fmt(bar.high)}</b> L <b>${fmt(bar.low)}</b> C <b>${fmt(bar.close)}</b> <span class="${ch>=0?'pos':'neg'}">${pct(ch)}</span>`;
+    }
   }
 }
 let timer = null;
 for (const c of charts()){
   c.timeScale().subscribeVisibleTimeRangeChange(r => {
-    clearTimeout(timer); timer = setTimeout(() => { update(); cmpLegend(null); }, 60);
+    clearTimeout(timer); timer = setTimeout(() => { update(); cmpLegend(null); legend(null); }, 60);
     if (syncing || !r) return; syncing = true;
     for (const d of charts()) if (d !== c) { try { d.timeScale().setVisibleRange(r); } catch(e){} }
     syncing = false;
@@ -281,7 +301,7 @@ const mkBtns = (id, vals, fn, labels, dis) => { const g = document.getElementByI
     if (dis) b.disabled = dis(v); b.onclick = () => fn(v, b); g.appendChild(b); }); };
 mkBtns("tfs", TFS, setTf, null, v => !panes.some(x => (x.p.payload.data[v] || []).length));
 mkBtns("ranges", RANGES, setRange);
-mkBtns("modes", ["price","pct","log"], setMode, ["$ / price","% change","Log"]);
+mkBtns("modes", ["usd","pct","price","log"], setMode, ["$100k invested","% change","Price","Log"]);
 let compareOnly = false;
 mkBtns("shows", panes.map((x,k)=>String(k)), (v, b) => { const x = panes[+v]; x.visible = !x.visible; x.wrap.style.display = (x.visible && !compareOnly) ? "" : "none";
   lines[x.i].applyOptions({visible:x.visible}); b.classList.toggle("on", x.visible); update(); cmpLegend(null); }, panes.map(x => x.p.short || x.p.name));
@@ -289,5 +309,5 @@ mkBtns("layout", ["all","cmp"], (v) => { compareOnly = v === "cmp"; panes.forEac
   document.querySelectorAll("#layout button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); }, ["Compare + candles","Compare only"]);
 document.querySelector('#layout button[data-v="all"]').classList.add("on");
 document.querySelectorAll("#shows button").forEach(b => b.classList.add("on"));
-setTf(tf); setMode(P.pct ? "pct" : "price");
+setTf(tf); setMode(P.pct ? "usd" : "price");
 </script></body></html>"""

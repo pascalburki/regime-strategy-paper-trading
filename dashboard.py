@@ -109,6 +109,51 @@ def intraday_candles(points):
     return df.resample("15min", origin="start_day", offset="30min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
 
 
+def compare_all(closes):
+    """closes: dict name -> daily close / account value series. Shows stats per period and a year-by-year grid."""
+    st.markdown("**Every strategy and asset side by side.** \$100k became = what \$100k put in at the start of each period is worth now. "
+                "Sharpe at rf = 0. CAGR only for periods of a year or more.")
+    df = pd.DataFrame(closes).sort_index().ffill()
+    end = df.index[-1]
+    periods = [("YTD", pd.Timestamp(end.year, 1, 1)), ("1 year", end - pd.DateOffset(years=1)), ("3 years", end - pd.DateOffset(years=3)),
+               ("5 years", end - pd.DateOffset(years=5)), ("10 years", end - pd.DateOffset(years=10)), ("All", df.index[0])]
+    rows = []
+    for label, start in periods:
+        if start < df.index[0] and label != "All":
+            continue
+        for name in df.columns:
+            s = df[name].loc[start:].dropna()
+            if len(s) < 5:
+                continue
+            r = s.pct_change(fill_method=None).dropna()
+            yrs = (s.index[-1] - s.index[0]).days / 365.25
+            tot = s.iloc[-1] / s.iloc[0] - 1
+            dd = (s / s.cummax() - 1).min()
+            cagr = (1 + tot) ** (1 / yrs) - 1 if yrs >= 1 else np.nan
+            rows.append({"period": label, "name": name, "$100k became": 100000 * (1 + tot), "return": tot, "CAGR": cagr,
+                         "max drawdown": dd, "Calmar": cagr / abs(dd) if dd < 0 and not np.isnan(cagr) else np.nan,
+                         "volatility": r.std() * np.sqrt(252), "Sharpe": r.mean() / r.std() * np.sqrt(252) if r.std() > 0 else np.nan})
+    t = pd.DataFrame(rows)
+    if t.empty:
+        st.info("Not enough history yet.")
+        return
+    pick = st.radio("Period", list(dict.fromkeys(t["period"])), horizontal=True, index=len(dict.fromkeys(t["period"])) - 1, key=f"cmp_{'_'.join(df.columns)}")
+    view = t[t["period"] == pick].drop(columns="period").sort_values("return", ascending=False).set_index("name")
+    view.index.name = None
+    st.dataframe(view.style.format({"$100k became": "${:,.0f}", "return": "{:+.1%}", "CAGR": "{:+.1%}", "max drawdown": "{:.1%}", "Calmar": "{:.2f}",
+                                    "volatility": "{:.1%}", "Sharpe": "{:.2f}"}, na_rep="–"), width="stretch")
+    st.markdown("**Year by year** (calendar-year returns; the best in each year is the green one)")
+    yearly = df.groupby(df.index.year).apply(lambda g: g.iloc[-1] / g.iloc[0] - 1)
+    prev = df.groupby(df.index.year).last().shift(1)
+    first_year = df.index[0].year
+    yearly = (df.groupby(df.index.year).last() / prev - 1).where(prev.notna(), yearly)
+    yearly.index.name = "year"
+    sty = yearly.sort_index(ascending=False).style.format("{:+.1%}", na_rep="–")
+    sty = sty.highlight_max(axis=1, color="rgba(38,166,154,0.25)").highlight_min(axis=1, color="rgba(239,83,80,0.18)")
+    st.dataframe(sty, width="stretch", height=min(40 + 35 * len(yearly), 720))
+    st.caption(f"{first_year} is a partial year.")
+
+
 def kpi(r):
     r = r.dropna()
     if len(r) < 2:
@@ -204,22 +249,24 @@ if view == "V7 backtest":
         return bt[[f"{k}_open", f"{k}_high", f"{k}_low", f"{k}_close"]].set_axis(["open", "high", "low", "close"], axis=1)
     show_chart({"name": "V7 · account value ($100k start)", "short": "V7", "payload": dc.series_payload(v7, None, events, bt["exposure"]),
                 "note": "Intraday candles exist only for live trading; the backtest is daily."}, asset_panes(bt_ohlc), theme)
-    tabs = st.tabs(["Trades", "Monthly / yearly returns", "Performance", "Holdings"])
+    tabs = st.tabs(["Compare all", "Trades", "Monthly / yearly returns", "Performance", "Holdings"])
     with tabs[0]:
+        compare_all({"V7": bt["v7_close"], "SPX": bt["spy_close"], "QQQ": bt["qqq_close"], "GLD": bt["gld_close"], "TLT": bt["tlt_close"], "XOM": bt["xom_close"]})
+    with tabs[1]:
         tr = load_csv(BT_TRADES, parse_dates=["date"]).copy()
         tr["change"] = tr["change"].map(lambda v: f"{v:+.1%}")
         tr["weight after"] = tr["weight_after"].map(lambda v: f"{v:.1%}")
         tr["value traded"] = tr["value_traded"].map(lambda v: f"${v:,.0f}")
         st.caption("Every trade, filled at the next open. Change = share of the account bought or sold. Chart markers show days when total exposure moved by 0.10x or more.")
         trades_ui(tr, "date", ["date", "symbol", "side", "change", "value traded", "weight after"], "bt")
-    with tabs[1]:
+    with tabs[2]:
         g = st.radio("Period", ["Yearly", "Monthly"], horizontal=True, key="g_bt")
         st.dataframe(returns_table(bt["V7"], bt["SPX"], g), width="stretch", height=460)
-    with tabs[2]:
+    with tabs[3]:
         for lbl, per in [("2007 to now", slice(None)), ("2007 to 2019", slice(None, "2019-12-31")), ("2020 to now", slice("2020-01-01", None))]:
             st.markdown(f"**{lbl}**")
             kpi_row("V7", bt["V7"].loc[per], bt["SPX"].loc[per])
-    with tabs[3]:
+    with tabs[4]:
         w = bt[[f"w_{a}" for a in ["SPY", "QQQ", "GLD", "TLT", "XOM", "CASH"]]]
         w.columns = ["SPY", "QQQ", "GLD", "TLT", "XOM", "T-bills / borrowed"]
         st.markdown("Average share of the account, whole history")
@@ -258,19 +305,29 @@ elif view == "V7 live":
     trim = (lambda d: d.loc[start:] if d is not None else None) if started else (lambda d: d)
     show_chart({"name": "V7 · paper account value", "short": "V7", "payload": dc.series_payload(equity_candles(eq) if started else None, intraday_candles(intra), events),
                 "note": "No V7 account history yet."}, asset_panes(lambda tk: trim(asset_daily(tk, start))), theme, default_range="All" if started else "3M")
-    tabs = st.tabs(["Trades", "Monthly / yearly returns", "Daily log"])
+    tabs = st.tabs(["Compare all", "Trades", "Monthly / yearly returns", "Daily log"])
     with tabs[0]:
+        if started:
+            closes = {"V7": eq}
+            for tk, _ in ASSETS:
+                d = asset_daily(tk, start)
+                if d is not None:
+                    closes["SPX" if tk == "SPY" else tk] = d["close"].loc[start:]
+            compare_all(closes)
+        else:
+            st.info("Starts once V7 has traded for a few days.")
+    with tabs[1]:
         if trades is None or trades.empty:
             st.info("No trades yet.")
         else:
             trades_ui(trades, "filled_at", ["filled_at", "symbol", "side", "filled_qty", "filled_avg_price", "filled_value", "status", "order_id"], "live")
-    with tabs[1]:
+    with tabs[2]:
         if len(eq) >= 2 and spy is not None:
             g = st.radio("Period", ["Monthly", "Yearly"], horizontal=True, key="g_live")
             st.dataframe(returns_table(eq.pct_change(fill_method=None), spy["close"].pct_change(fill_method=None).reindex(eq.index), g), width="stretch")
         else:
             st.info("Not enough history yet.")
-    with tabs[2]:
+    with tabs[3]:
         st.dataframe(live_daily.sort_values("date", ascending=False) if has_live else pd.DataFrame(), width="stretch", height=380)
 
 else:
