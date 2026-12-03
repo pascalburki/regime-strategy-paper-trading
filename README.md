@@ -1,12 +1,12 @@
 # regime-strategy-paper-trading
 
-A regime-timing project built around a Hidden Markov Model (HMM) on SPY. A first version runs every weekday on an Alpaca paper trading account, so no real money is involved. A second, stronger design (V7) is finished in research and has a dry-run order planner, but is not live yet. This is a personal research and learning project, not financial advice.
+A regime-timing project built around a Hidden Markov Model (HMM) on SPY, traded on an Alpaca paper account, so no real money is involved. Version 2 ran live from August to December 2026 and is now archived. V7, a stronger design, is finished in research and runs as a dry run against a new $100,000 paper account; it is not trading yet. This is a personal research and learning project, not financial advice.
 
 ## Status at a glance
 
-| | Live strategy (version 2) | V7 (research, not live yet) |
+| | Version 2 (archived) | V7 (dry run, not trading yet) |
 |---|---|---|
-| Runs | Every weekday on Alpaca paper, via GitHub Actions | Dry run only (`run_v7.py`) |
+| Runs | Ran every weekday on the old paper account, 2026-08-24 to 2026-12-02; switched off | Dry run against the new $100k paper account (`run_v7.py`); no schedule yet |
 | Assets | SPY, QQQ, GLD, TLT, XOM, equal weight, rest in T-bills | Same five, weighted by 1 / volatility, rest in T-bills |
 | How much it holds | 1.0x or 0x, set by the HMM regime | 9% volatility target, 0x to 2x, HMM brake and re-entry |
 | Backtest | 2015-now, about the same Sharpe as buy and hold | 2007-now, Sharpe 1.14 vs 0.61 for SPY, max drawdown -13% vs -55% |
@@ -45,9 +45,9 @@ Signals use the close of day t; orders fill at the open of day t+1.
 
 - **Look-ahead bias.** Every signal (HMM, volatility, weights, bond rule, re-entry, brake) was recomputed with all data after day T blanked out, on 26 test days including September 2008 and March 2020. The results were identical. Changing a target on day t changes no return before day t+1. Trading one day later costs about 0.07 Sharpe; peeking one day ahead would add about 0.09 (`research/lookahead_audit.py`).
 - **Walk-forward.** Each January, the settings are chosen again from past data only. The result is the honest estimate, because the default settings were picked while looking at the whole history.
-- **Stability.** Around the default, 84% of 98 nearby settings are within 0.05 Sharpe and 92% are within 2 points of the drawdown (`research/v7_stability.py`).
+- **Stability.** Around the default, 84% of 116 nearby settings are within 0.05 Sharpe and 90% are within 2 points of the drawdown, across every parameter including the target and the cap.
 - **Monte Carlo.** Over 5,000 simulated 10-year periods (21-day blocks of 2007-now), the median $100k becomes about $317k (SPY $278k). A drawdown worse than -20% happens in about 10% of paths (SPY 96%). No path lost money over 10 years.
-- **Exposure cap and worst cases.** 1.5x, 1.75x and 2x give the same Sharpe and historical drawdown; 2x earns about 0.3% a year more. History never put V7 near its cap right before a crash, because it cuts exposure as soon as volatility rises. The cap matters for a sudden crash with no warning (`research/cap_three.py`, `research/worst_case.py`).
+- **Exposure cap and worst cases.** 1.5x, 1.75x and 2x give the same Sharpe and historical drawdown; 2x earns about 0.3% a year more. History never put V7 near its cap right before a crash, because it cuts exposure as soon as volatility rises. The cap matters for a sudden crash with no warning.
 
 ### Risks and weak spots
 
@@ -58,24 +58,29 @@ Signals use the close of day t; orders fill at the open of day t+1.
 
 ### What I tried that did not help
 
-Each was tested with a walk-forward and a bootstrap against V7. The scripts are in `research/archive/`.
+Each was tested with a walk-forward and a bootstrap against V7. The scripts were removed to keep the repo small; they are in the git history (commit `43c72b3`).
 
 - More assets (EFA, EEM, IEF, SHY, DBC, TIP, LQD), trend filters, cross-asset momentum, risk-parity and minimum-variance weights.
 - Other timing signals on top of or instead of the HMM: VIX term structure, VIX level, the volatility risk premium, credit spreads, SPY's 200-day average. All worse than the HMM brake alone.
+- Cutting exposure when the whole five-asset mix falls (a drawdown brake on the mix, or a 3- or 6-month trend check). After June-December 2026, when stocks and gold fell together, these were tested: they lower Sharpe and Calmar and don't reduce the worst drawdown. The only reliable way to lose less in such periods is a lower volatility target (7% instead of 9%: max drawdown -9.8% instead of -13.0%, 9.9% a year instead of 12.1%) (`research/protection_test.py`).
 - A boost after the brake switches off, moving gold and bond weight into SPY in uptrends, and dropping TLT completely. Dropping TLT won after 2020 but lost before 2020, and a year-by-year choice from past data never picked it.
 
 ### Running it
 
 ```
 python run_v7.py --equity 100000   # simulate a $100k account, no Alpaca needed
-python run_v7.py                   # with ALPACA_KEY / ALPACA_SECRET set: compares with the real paper account
+python run_v7.py                   # with the keys in .env: plans orders against the real paper account
 ```
 
-It prints the HMM state, the brake, the target portfolio and the orders for the next open, and sends nothing. Before planning orders it checks that the data is from the latest session, that the HMM is current, and that no weight is negative or above its cap. Sending orders needs both `--live` and the environment variable `V7_ALLOW_LIVE=yes`, and it is not in any scheduled workflow.
+It prints the HMM state, the brake, the target portfolio and the orders for the next open, and sends nothing. Before planning orders it checks that the data is from the latest session, that the HMM is current, and that no weight is negative or above its cap. Sending orders needs both `--live` and the environment variable `V7_ALLOW_LIVE=yes`, and it is not in any scheduled workflow. In live mode it records one row per day in `logs/v7_daily.csv` (equity, signals, targets, holdings) and every filled order in `logs/v7_trades.csv`.
 
-`python research/report_strategies.py` rebuilds the V7 dashboard (equity, drawdown, volatility, exposure with every buy and cut, holdings, yearly returns) in `results/`.
+Live safety guards: it stops if it already traded on the same signals (double start, holiday), if orders from a previous run are still open, if the planned trades exceed 100% of the account in one day (a sign of a data or position error), or if a file named `HALT` exists in the project folder (a manual kill switch). If buys need more buying power than the account has before the queued sells fill (about 1.4 days a year, mostly month-end rebalances near 2x), the buys are scaled down and the next run completes them. A failed order does not stop the others; it is logged and the run exits with an error. Orders are sent after the close as day market orders, which Alpaca queues for the next open.
 
-## Live strategy (version 2)
+`python research/v7_report.py` builds `results/V7_report.html`, one page with everything: how V7 works, Sharpe, Calmar, drawdowns, CAGR and NAV, the 6% vs 9% target, the walk-forward, stability maps for every parameter, the Monte Carlo and crash test, average holdings and exposure, what happens at 2x when stocks move, t-tests, Z-scores, alpha and beta. It takes about 3 minutes. `python research/report_strategies.py` rebuilds only the V7 and V6 dashboard images.
+
+## Version 2 (archived)
+
+Version 2's code, logs and workflows are in `archive/v2/`. It traded the old paper account, which no longer exists.
 
 A Gaussian HMM is fit on SPY's daily returns and its 20-day rolling volatility. It sorts each trading day into one of three regimes:
 
@@ -87,7 +92,7 @@ A Gaussian HMM is fit on SPY's daily returns and its 20-day rolling volatility. 
 
 That one SPY signal sets the exposure for an equal-weight portfolio of SPY, QQQ, GLD, TLT and XOM. The model is refit every month using past data only. Money that is not invested is held in T-bills (BIL). TLT is held only while its 63-day correlation with SPY is negative; otherwise its share goes to BIL.
 
-Version 2 went live on Nov 17, 2026, with three changes tested first (`legacy/evaluate_honest.py`, `legacy/backtest_bonds_bil.py`):
+Version 2 went live on Nov 17, 2026, with three changes tested first:
 
 - **No leverage.** Calm exposure lowered from 1.15x to 1.0x. Leverage added only about +0.1% a year while lowering the Sharpe ratio.
 - **Bonds only when they protect.** A k-means study found that since 2021 stocks and bonds have mostly moved together, so TLT stopped hedging.
@@ -110,19 +115,19 @@ Two extra rules can lower the exposure:
 
 I added each of these after something actually went wrong while running it.
 
-- **DRY_RUN mode.** `DRY_RUN=true python3 run_strategy_multi_asset.py` shows every action without sending any orders. I always test here first.
+- **DRY_RUN mode.** Every run could be previewed without sending orders. V7 keeps this: it is a dry run unless explicitly switched to live.
 - **No overlapping runs.** A manual run can never run at the same time as the scheduled one. I added this after a manual test overlapped with the scheduled run and bought SPY twice in one day.
 - **Duplicate order check.** Before sending an order, it checks whether there is already an open order for that symbol.
 - **Rebalancing band (3%).** A position is only traded if it has moved more than 3% away from its target.
 - **No stop loss (removed 2026-11-30).** The 8% per-position stop loss sold positions after a drop and the strategy bought them back the next day. In November 2026 it did this to QQQ, GLD and SPY, which cost more than it saved.
 
-### Live results so far
+### Live results
 
-From 2026-08-24 to 2026-11-30 (68 trading days) the live account lost 7.3%, the 5-ETF buy-and-hold shadow 4.4% and SPY 3.8%. Most of the gap came from holding 1.15-1.2x through the October-November decline and from the stop loss selling and buying back positions. Over the same days the V7 backtest lost 5.2%, so three months says little about any of them (`research/live_review.py`).
+From 2026-08-24 to 2026-11-30 (68 trading days) the version 2 account lost 7.3%, the 5-ETF buy-and-hold shadow 4.4% and SPY 3.8%. Most of the gap came from holding 1.15-1.2x through the October-November decline and from the stop loss selling and buying back positions. Over the same days the V7 backtest lost 5.2%, so three months says little about any of them.
 
 ### Evidence for the live strategy: what the backtest shows and what it doesn't
 
-`legacy/audit_execution_lag.py` works offline from the saved backtest CSV. `legacy/evaluate_honest.py` uses fresh adjusted prices up to 2026-10-02, so its numbers are slightly different. Both use the five assets with equal weights, rebalanced daily, from January 2015 on. Each row removes one way a backtest can look better than live trading:
+These numbers come from the version 1 and 2 evaluation scripts (`audit_execution_lag.py`, `evaluate_honest.py`), which are in the git history. Both use the five assets with equal weights, rebalanced daily, from January 2015 on. Each row removes one way a backtest can look better than live trading:
 
 - **A, published:** each month is decoded all at once, and the signal is applied to the same day's return.
 - **B:** A, plus a one-day delay before trading (live orders go in after the close).
@@ -159,23 +164,22 @@ The backtests work in percentages. Each holding is a share of the portfolio, eac
 
 - **Trading costs: 5 bps of the value traded,** covering commission, spread and slippage. There is no separate model for each, and no market impact.
 - **Uninvested money earns BIL's total return.** Before BIL existed (May 2007), `qlab` uses the 13-week T-bill yield (`^IRX`) from the day before.
-- **Borrowing above 1.0x costs the T-bill rate + 2.25% a year in V7** (about Alpaca's current 6.25%). The legacy scripts used a flat 4% a year.
-- **Execution.** `qlab` decides at the close of day t and trades at the open of day t+1, so the overnight gap is included. The legacy scripts traded at the close.
+- **Borrowing above 1.0x costs the T-bill rate + 2.25% a year in V7** (about Alpaca's current 6.25%). The version 1 and 2 evaluations used a flat 4% a year.
+- **Execution.** `qlab` decides at the close of day t and trades at the open of day t+1, so the overnight gap is included. The version 1 and 2 evaluations traded at the close.
 - **Not modelled:** taxes, whole-share rounding and per-order fees.
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| `run_strategy_multi_asset.py` | The live strategy (version 2). Sends paper orders, scheduled by `.github/workflows/run-strategy.yml` |
-| `run_shadow_buyhold.py` / `run_shadow_4asset.py` | Shadow trackers. No trades. The 4-asset one is out of date (see Known issues) |
-| `dashboard.py` | Streamlit dashboard of the live logs |
-| `strategy_log.csv`, `positions_log.csv`, `shadow_*_log.csv` | Daily logs, written by the scheduled workflows |
 | `run_v7.py` | V7 order planner. Dry run by default, not scheduled |
+| `dashboard.py` + `dashboard_chart.py` | Streamlit dashboard built on TradingView's Lightweight Charts: candles for the strategy and SPX on two synced charts (15m, 30m, 1h, 2h, D, W, M, Y), zoom and scroll, % change mode to compare them, buy/sell markers, exposure bars, stats for the visible range, and tables of every trade and monthly / yearly returns. Views: V7 live, V7 backtest, archived version 2 |
+| `logs/` | V7's live records: `v7_daily.csv` and `v7_trades.csv` (created by the first live run) |
+| `dashboard_data/` | The V7 backtest exported for the dashboard (`research/export_dashboard_data.py`) |
 | `qlab/` | Research package: `data` (price store and cache), `signals` (HMM, bond rule, volatility), `engine` (next-open backtest), `portfolio` (weights, caps, exposure), `strategies` (V7 and V6, walk-forward) |
-| `research/` | Current V7 reports: dashboards, look-ahead audit, stability, exposure caps, worst case, live review, data store CLI. `research/archive/` has every earlier experiment |
-| `legacy/` | Version 1 and 2 evaluation scripts and the original backtest, kept so the Evidence section can be reproduced |
-| `tools/` | Account and order diagnostics for Alpaca |
+| `research/` | `v7_report.py` (the full V7 report), `report_strategies.py` (V7 and V6 dashboard images), `export_dashboard_data.py`, `lookahead_audit.py`, `data_store.py` (price store CLI) |
+| `tools/` | Alpaca diagnostics: `check_account.py`, `check_open_orders.py`, `cancel_stuck_order.py <order id>` |
+| `archive/v2/` | Version 2: code, logs, the old dashboard and its three GitHub workflows (no longer active) |
 
 `data/` (the price cache) and `results/` (charts and tables) are created locally and not committed.
 
@@ -185,21 +189,29 @@ The backtests work in percentages. Each holding is a share of the portfolio, eac
 pip install -r requirements.txt
 ```
 
-You need `ALPACA_KEY` and `ALPACA_SECRET` as environment variables, pointing at an Alpaca paper trading account. Never a live account.
+Alpaca keys go in a `.env` file in the project folder (it is git-ignored, so it is never committed), pointing at a paper trading account, never a live one:
 
 ```
-DRY_RUN=true python3 run_strategy_multi_asset.py   # live strategy, preview only
-python3 run_strategy_multi_asset.py                # live strategy, sends paper orders
-python3 run_shadow_buyhold.py                      # shadow tracker, never touches Alpaca
-python3 run_v7.py --equity 100000                  # V7 dry run
+ALPACA_V7_KEY=...
+ALPACA_V7_SECRET=...
+```
+
+For a scheduled run on GitHub, the same two names go in the repository's Actions secrets. `requirements.txt` pins exact package versions so the HMM fits the same way everywhere (Python 3.11; on Streamlit Community Cloud, choose Python 3.11 in the app settings).
+
+```
+python3 tools/check_account.py                     # equity, buying power, positions
+python3 run_v7.py                                  # V7 dry run against the paper account
+python3 run_v7.py --equity 100000                  # V7 dry run without Alpaca
+streamlit run dashboard.py                         # the dashboard, locally
+python3 research/export_dashboard_data.py          # refresh the backtest shown on the dashboard
+python3 research/v7_report.py                      # full V7 report -> results/V7_report.html
 python3 research/data_store.py status              # what the local price store holds
 ```
 
 ## Known issues and what's still open
 
-- **V7 is not live.** Switching over needs a paper account with the target capital, a scheduled workflow, and archiving the version 2 logs so both records stay readable.
-- **The 4-asset shadow tracker is out of date.** It still uses 1.2x in calm regimes and has none of the live strategy's trend filter, circuit breaker or band. Rows logged before 2026-10-03 are unreliable (a logging bug counted some days twice); `legacy/rebuild_shadow_buyhold_log.py` repaired the buy-and-hold log.
-- **The live strategy still decodes the HMM month by month (C).** Full-history decoding (D) was equal or better in every period, but I haven't changed the live code.
+- **V7 is not trading yet.** The new $100,000 paper account is connected and the dry run passes all checks. Going live needs a scheduled workflow (after the US close, trading at the next open) and the two keys as GitHub secrets.
+- **Paper accounts may not charge margin interest.** V7 borrows on about 57% of days, so paper results may look about 0.7% a year better than real trading.
 - **XOM's 5% cap is a share of the whole account**, so at low exposure it is a larger part of what V7 holds. The backtest does the same, so results are consistent.
 - I still haven't built a regime signal for TLT that takes interest rates into account.
 

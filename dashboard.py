@@ -1,196 +1,291 @@
-import streamlit as st
+import os
+import re
+
+import numpy as np
 import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
 
-st.set_page_config(page_title="Regime Strategy — Paper Trading", layout="wide")
+import dashboard_chart as dc
 
-st.title("Regime Strategy — Live Paper Trading")
-st.caption("HMM walk-forward exposure strategy on SPY, running on a real Alpaca paper account.")
+ROOT = os.path.dirname(os.path.abspath(__file__))
+LIVE_DAILY = os.path.join(ROOT, "logs", "v7_daily.csv")
+LIVE_TRADES = os.path.join(ROOT, "logs", "v7_trades.csv")
+BT_DAILY = os.path.join(ROOT, "dashboard_data", "v7_backtest_daily.csv")
+BT_TRADES = os.path.join(ROOT, "dashboard_data", "v7_backtest_trades.csv")
+V2_LOG = os.path.join(ROOT, "archive", "v2", "strategy_log.csv")
 
-
-@st.cache_data(ttl=300)
-def load_log():
-    return pd.read_csv("strategy_log.csv", parse_dates=["date"])
-
-
-try:
-    log = load_log()
-except FileNotFoundError:
-    st.warning("No log file yet — the strategy hasn't run for the first time.")
-    st.stop()
-
-if len(log) == 0:
-    st.warning("Log file is empty — waiting for the first scheduled run.")
-    st.stop()
-
-latest = log.iloc[-1]
-
-col1, col2, col3 = st.columns(3)
-col1.metric("Current Regime", latest["regime"].capitalize())
-col2.metric("Target Exposure", f"{latest['target_exposure']}x")
-col3.metric("Account Equity", f"${latest['equity']:,.2f}")
-
-import altair as alt
-
-st.subheader("Equity Over Time")
-
-try:
-    shadow_4asset = pd.read_csv("shadow_4asset_log.csv", parse_dates=["date"])
-except FileNotFoundError:
-    shadow_4asset = None
-
-try:
-    shadow_buyhold = pd.read_csv("shadow_buyhold_log.csv", parse_dates=["date"])
-except FileNotFoundError:
-    shadow_buyhold = None
-
-frames = []
-real_clean = log.drop_duplicates(subset="date", keep="last")[["date", "equity"]].copy()
-real_clean["Series"] = "5-asset (real, live)"
-frames.append(real_clean)
-
-missing = []
-if shadow_4asset is not None and len(shadow_4asset) > 0:
-    s4 = shadow_4asset.drop_duplicates(subset="date", keep="last")[["date", "equity"]].copy()
-    s4["Series"] = "4-asset (shadow, simulated)"
-    frames.append(s4)
-else:
-    missing.append("4-asset shadow")
-
-if shadow_buyhold is not None and len(shadow_buyhold) > 0:
-    sbh = shadow_buyhold.drop_duplicates(subset="date", keep="last")[["date", "equity"]].copy()
-    sbh["Series"] = "Buy & Hold (shadow, no timing)"
-    frames.append(sbh)
-else:
-    missing.append("buy-and-hold shadow")
-
-chart_df = pd.concat(frames, ignore_index=True)
-total_days = chart_df["date"].nunique()
-
-if total_days < 5:
-    st.info(
-        f"Only {total_days} trading day(s) of data so far — the chart will look sparse until more "
-        "history builds up. Each series gets one new point per weekday close; check back in a "
-        "couple of weeks for a readable trend."
-    )
-
-base = alt.Chart(chart_df).encode(
-    x=alt.X("date:T", title="Date"),
-    y=alt.Y("equity:Q", title="Equity (USD)", scale=alt.Scale(zero=False), axis=alt.Axis(format="$,.0f")),
-    color=alt.Color("Series:N", title=None, legend=alt.Legend(orient="bottom")),
-    tooltip=[alt.Tooltip("date:T", title="Date"), alt.Tooltip("Series:N"), alt.Tooltip("equity:Q", title="Equity", format="$,.2f")],
-)
-lines = base.mark_line(strokeWidth=2.5)
-points = base.mark_circle(size=70)
-st.altair_chart((lines + points).properties(height=420).interactive(), use_container_width=True)
-
-if missing:
-    st.caption(f"Still waiting on data for: {', '.join(missing)}.")
-
-st.subheader("Performance Calculator")
-st.caption("Since-inception return for each strategy. All three start from a $100,000 baseline, so this is a true apples-to-apples comparison.")
-
-STARTING_EQUITY = 100000.0
-
-def pct_return(current_equity):
-    return (current_equity - STARTING_EQUITY) / STARTING_EQUITY * 100
-
-perf_rows = []
-
-real_latest_equity = real_clean.sort_values("date")["equity"].iloc[-1]
-perf_rows.append({
-    "Strategy": "5-asset (real, live)",
-    "Current Equity": real_latest_equity,
-    "Return (%)": pct_return(real_latest_equity),
-})
-
-if shadow_4asset is not None and len(shadow_4asset) > 0:
-    s4_latest = shadow_4asset.drop_duplicates(subset="date", keep="last").sort_values("date")["equity"].iloc[-1]
-    perf_rows.append({
-        "Strategy": "4-asset (shadow)",
-        "Current Equity": s4_latest,
-        "Return (%)": pct_return(s4_latest),
-    })
-
-if shadow_buyhold is not None and len(shadow_buyhold) > 0:
-    sbh_latest = shadow_buyhold.drop_duplicates(subset="date", keep="last").sort_values("date")["equity"].iloc[-1]
-    perf_rows.append({
-        "Strategy": "Buy & Hold (shadow)",
-        "Current Equity": sbh_latest,
-        "Return (%)": pct_return(sbh_latest),
-    })
-
-perf_df = pd.DataFrame(perf_rows).sort_values("Return (%)", ascending=False).reset_index(drop=True)
-perf_df.insert(0, "Rank", [f"#{i+1}" for i in range(len(perf_df))])
-
-perf_cols = st.columns(len(perf_df))
-for col, (_, row) in zip(perf_cols, perf_df.iterrows()):
-    col.metric(
-        row["Strategy"],
-        f"${row['Current Equity']:,.2f}",
-        f"{row['Return (%)']:+.3f}%",
-    )
-
-with st.expander("Full comparison table"):
-    display_df = perf_df.copy()
-    display_df["Current Equity"] = display_df["Current Equity"].apply(lambda x: f"${x:,.2f}")
-    display_df["Return (%)"] = display_df["Return (%)"].apply(lambda x: f"{x:+.4f}%")
-    st.dataframe(display_df, use_container_width=True, hide_index=True)
-
-if len(perf_df) > 1:
-    leader = perf_df.iloc[0]
-    laggard = perf_df.iloc[-1]
-    gap = leader["Return (%)"] - laggard["Return (%)"]
-    st.caption(f"Currently leading: **{leader['Strategy']}** by {gap:.3f} percentage points over {laggard['Strategy']}. Early days — this gap will move around a lot until more history builds up.")
-
-V2_START = pd.Timestamp("2026-11-17")
-
-st.subheader("Since Strategy v2 (Nov 17, 2026)")
-st.caption("Return measured from each series' equity on the v2 start date (the last entry on or before Nov 17, 2026) to its latest entry.")
+st.set_page_config(page_title="V7 dashboard", layout="wide")
+st.markdown("<style>div[data-testid='stMetricValue']{font-size:1.6rem} .block-container{padding-top:1.4rem}</style>", unsafe_allow_html=True)
 
 
-def since_v2(df):
-    df = df.drop_duplicates(subset="date", keep="last").sort_values("date")
-    base = df[df["date"] <= V2_START]
-    if len(base) == 0:
+@st.cache_data(ttl=600)
+def load_csv(path, **kw):
+    return pd.read_csv(path, **kw) if os.path.exists(path) else None
+
+
+ASSETS = [("SPY", "SPX · SPY"), ("QQQ", "QQQ · Nasdaq 100"), ("GLD", "GLD · gold"), ("TLT", "TLT · long Treasuries"), ("XOM", "XOM · Exxon")]
+
+
+@st.cache_data(ttl=3 * 3600)
+def asset_daily(ticker, start):
+    try:
+        import yfinance as yf
+        d = yf.download(ticker, start=pd.Timestamp(start).strftime("%Y-%m-%d"), auto_adjust=True, progress=False)
+        d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
+        d = d.rename(columns=str.lower)[["open", "high", "low", "close"]].dropna()
+        d.index = pd.to_datetime(d.index).tz_localize(None)
+        return d if len(d) else None
+    except Exception:
         return None
-    start_equity = base["equity"].iloc[-1]
-    latest_equity = df["equity"].iloc[-1]
-    return start_equity, latest_equity, (latest_equity - start_equity) / start_equity * 100
 
 
-v2_rows = []
-for name, df in [("5-asset (real, live)", real_clean), ("Buy & Hold (shadow)", shadow_buyhold)]:
-    if df is None or len(df) == 0:
-        continue
-    result = since_v2(df)
-    if result is None:
-        continue
-    start_equity, latest_equity, ret = result
-    v2_rows.append({"Strategy": name, "Equity at v2 start": start_equity, "Current Equity": latest_equity, "Return (%)": ret})
+@st.cache_data(ttl=1800)
+def asset_intraday(ticker):
+    try:
+        import yfinance as yf
+        d = yf.download(ticker, period="60d", interval="15m", progress=False)
+        d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
+        d = d.rename(columns=str.lower)[["open", "high", "low", "close"]].dropna()
+        d.index = pd.to_datetime(d.index).tz_convert("America/New_York").tz_localize(None)
+        return d if len(d) else None
+    except Exception:
+        return None
 
-if len(v2_rows) == 2:
-    v2_rows.append({
-        "Strategy": "Difference (live − buy & hold)",
-        "Equity at v2 start": None,
-        "Current Equity": None,
-        "Return (%)": v2_rows[0]["Return (%)"] - v2_rows[1]["Return (%)"],
-    })
 
-if v2_rows:
-    v2_df = pd.DataFrame(v2_rows)
-    for c in ["Equity at v2 start", "Current Equity"]:
-        v2_df[c] = v2_df[c].apply(lambda x: "" if pd.isna(x) else f"${x:,.2f}")
-    v2_df["Return (%)"] = v2_df["Return (%)"].apply(lambda x: f"{x:+.3f}%")
-    st.dataframe(v2_df, use_container_width=True, hide_index=True)
+@st.cache_data(ttl=900)
+def alpaca_history():
+    try:
+        for k in ("ALPACA_V7_KEY", "ALPACA_V7_SECRET"):
+            if k in st.secrets and not os.environ.get(k):
+                os.environ[k] = st.secrets[k]
+    except Exception:
+        pass
+    try:
+        from alpaca.trading.requests import GetPortfolioHistoryRequest
+        from qlab.live import client
+        c = client(required=False)
+        if c is None:
+            return None, None
+        out = []
+        for period, tf in (("1A", "1D"), ("1M", "15Min")):
+            h = c.get_portfolio_history(GetPortfolioHistoryRequest(period=period, timeframe=tf, extended_hours=False))
+            s = pd.Series(h.equity, index=pd.to_datetime(h.timestamp, unit="s", utc=True).tz_convert("America/New_York").tz_localize(None), dtype=float)
+            out.append(s[s > 0].dropna())
+        daily = out[0]
+        daily.index = daily.index.normalize()
+        return daily, out[1]
+    except Exception:
+        return None, None
+
+
+def spy_daily(start):
+    return asset_daily("SPY", start)
+
+
+def asset_panes(daily_source, intraday=True):
+    out = []
+    for tk, name in ASSETS:
+        daily = daily_source(tk)
+        out.append({"name": name, "short": tk if tk != "SPY" else "SPX", "payload": dc.series_payload(daily, asset_intraday(tk) if intraday else None)})
+    return out
+
+
+def show_chart(strategy_pane, others, theme, default_range="1Y"):
+    panes = [strategy_pane] + others
+    components.html(dc.build_html(panes, theme=theme, default_range=default_range), height=dc.total_height(len(panes)), scrolling=False)
+
+
+def equity_candles(s):
+    s = s.dropna()
+    o = s.shift(1).fillna(s.iloc[0])
+    return pd.DataFrame({"open": o, "high": np.maximum(o, s), "low": np.minimum(o, s), "close": s})
+
+
+def intraday_candles(points):
+    if points is None or len(points) < 2:
+        return None
+    df = pd.DataFrame({"open": points, "high": points, "low": points, "close": points})
+    return df.resample("15min", origin="start_day", offset="30min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+
+
+def kpi(r):
+    r = r.dropna()
+    if len(r) < 2:
+        return None
+    c = (1 + r).cumprod()
+    yrs = len(r) / 252
+    dd = (c / c.cummax() - 1).min()
+    cagr = c.iloc[-1] ** (1 / yrs) - 1 if yrs >= 1 else np.nan
+    return {"Return": c.iloc[-1] - 1, "CAGR": cagr, "Sharpe": r.mean() / r.std() * np.sqrt(252) if r.std() > 0 else np.nan, "Max drawdown": dd,
+            "Calmar": cagr / abs(dd) if dd < 0 and not np.isnan(cagr) else np.nan}
+
+
+def fmt_kpi(k, x):
+    if x is None or (isinstance(x, float) and np.isnan(x)):
+        return "–"
+    if k in ("Sharpe", "Calmar"):
+        return f"{x:.2f}"
+    return f"{x:+.1%}" if k == "Return" else f"{x:.1%}"
+
+
+def kpi_row(label, r, spx):
+    a, b = kpi(r), (kpi(spx) if spx is not None else None)
+    if not a:
+        return
+    for col, k in zip(st.columns(5), a):
+        col.metric(f"{label} · {k}", fmt_kpi(k, a[k]))
+        if b:
+            col.caption(f"SPX {fmt_kpi(k, b[k])}")
+
+
+def returns_table(r, spx, gran):
+    df = pd.DataFrame({"Strategy": r, "SPX": spx}).dropna(how="all").fillna(0.0)
+    out = (1 + df).groupby(df.index.to_period("M" if gran == "Monthly" else "Y")).prod() - 1
+    out["Strategy − SPX"] = out["Strategy"] - out["SPX"]
+    out.index = out.index.astype(str)
+    out.index.name = "month" if gran == "Monthly" else "year"
+    sty = out.sort_index(ascending=False).style.format("{:+.2%}")
+    color = lambda v: f"color: {'#26a69a' if v > 0 else '#ef5350' if v < 0 else 'inherit'}"
+    return sty.map(color) if hasattr(sty, "map") else sty.applymap(color)
+
+
+def trades_ui(t, time_col, cols, key):
+    t = t.copy()
+    if not np.issubdtype(t[time_col].dtype, np.datetime64):
+        t[time_col] = pd.to_datetime(t[time_col], utc=True, errors="coerce").dt.tz_convert("America/New_York").dt.tz_localize(None)
+    c1, c2, c3 = st.columns([2, 1, 2])
+    syms = c1.multiselect("Symbols", sorted(t["symbol"].unique()), default=sorted(t["symbol"].unique()), key=f"sym_{key}")
+    sides = c2.multiselect("Side", ["buy", "sell"], default=["buy", "sell"], key=f"side_{key}")
+    lo, hi = t[time_col].min().date(), t[time_col].max().date()
+    rng = c3.date_input("Dates", (lo, hi), min_value=lo, max_value=hi, key=f"dates_{key}")
+    if isinstance(rng, tuple) and len(rng) == 2:
+        t = t[(t[time_col] >= pd.Timestamp(rng[0])) & (t[time_col] < pd.Timestamp(rng[1]) + pd.Timedelta(days=1))]
+    t = t[t["symbol"].isin(syms) & t["side"].isin(sides)].sort_values(time_col, ascending=False)
+    st.caption(f"{len(t):,} trades")
+    st.dataframe(t[cols], width="stretch", height=420, hide_index=True)
+    st.download_button("Download as CSV", t.to_csv(index=False), "trades.csv", "text/csv", key=f"dl_{key}")
+
+
+# ------------------------------------------------------------------ sidebar
+st.sidebar.markdown("## V7 dashboard")
+live_daily = load_csv(LIVE_DAILY, parse_dates=["date"])
+has_live = live_daily is not None and len(live_daily) > 0
+view = st.sidebar.radio("Show", ["V7 live", "V7 backtest", "Old strategy V2"], index=0 if has_live else 1)
+theme = st.sidebar.radio("Chart theme", ["Dark", "Light"], horizontal=True).lower()
+st.sidebar.markdown("---")
+st.sidebar.caption("**Charts**: scroll or pinch to zoom, drag to move; all charts stay in sync. Top = the strategy, then SPX, QQQ, GLD, TLT, XOM. "
+                   "**% change** (default) puts them all on the same percentage scale; the ranking table at the top compares them for whatever period is on screen. "
+                   "**Show** hides or shows each chart. ▲ buy, ▼ sell. Bars under the strategy = exposure (orange above 1x).")
+st.sidebar.caption("Sharpe at rf = 0. SPX = SPY total return.")
+
+# ------------------------------------------------------------------ views
+if view == "V7 backtest":
+    bt = load_csv(BT_DAILY, parse_dates=["date"], index_col="date")
+    if bt is None:
+        st.error("Run `python research/export_dashboard_data.py` first.")
+        st.stop()
+    st.markdown("### V7 backtest · 2007 to now")
+    st.caption("9% volatility target (max 2x) · HMM stress brake and re-entry · TLT only when its correlation with SPY is below −0.25 · "
+               "trades at the next open · 5 bps costs · borrowing at T-bill + 2.25% · daily highs/lows estimated from each holding's high/low")
+    last = bt.iloc[-1]
+    c = st.columns(5)
+    c[0].metric("$100k became", f"${last['v7_close']:,.0f}")
+    c[1].metric("Exposure now", f"{last['exposure']:.2f}x")
+    c[2].metric("HMM P(stress)", f"{last['p_stress']:.0%}")
+    c[3].metric("Brake", "ON" if last["brake"] else "off")
+    c[4].metric("Last day", str(bt.index[-1].date()))
+    v7 = bt.rename(columns={"v7_open": "open", "v7_high": "high", "v7_low": "low", "v7_close": "close"})[["open", "high", "low", "close"]]
+    spy = bt.rename(columns={"spy_open": "open", "spy_high": "high", "spy_low": "low", "spy_close": "close"})[["open", "high", "low", "close"]]
+    d = bt["exposure"].diff()
+    events = [{"time": t, "side": "buy" if v > 0 else "sell", "label": f"{v:+.2f}x"} for t, v in d[d.abs() >= 0.10].items()]
+    def bt_ohlc(tk):
+        k = tk.lower()
+        return bt[[f"{k}_open", f"{k}_high", f"{k}_low", f"{k}_close"]].set_axis(["open", "high", "low", "close"], axis=1)
+    show_chart({"name": "V7 · account value ($100k start)", "short": "V7", "payload": dc.series_payload(v7, None, events, bt["exposure"]),
+                "note": "Intraday candles exist only for live trading; the backtest is daily."}, asset_panes(bt_ohlc), theme)
+    tabs = st.tabs(["Trades", "Monthly / yearly returns", "Performance", "Holdings"])
+    with tabs[0]:
+        tr = load_csv(BT_TRADES, parse_dates=["date"]).copy()
+        tr["change"] = tr["change"].map(lambda v: f"{v:+.1%}")
+        tr["weight after"] = tr["weight_after"].map(lambda v: f"{v:.1%}")
+        tr["value traded"] = tr["value_traded"].map(lambda v: f"${v:,.0f}")
+        st.caption("Every trade, filled at the next open. Change = share of the account bought or sold. Chart markers show days when total exposure moved by 0.10x or more.")
+        trades_ui(tr, "date", ["date", "symbol", "side", "change", "value traded", "weight after"], "bt")
+    with tabs[1]:
+        g = st.radio("Period", ["Yearly", "Monthly"], horizontal=True, key="g_bt")
+        st.dataframe(returns_table(bt["V7"], bt["SPX"], g), width="stretch", height=460)
+    with tabs[2]:
+        for lbl, per in [("2007 to now", slice(None)), ("2007 to 2019", slice(None, "2019-12-31")), ("2020 to now", slice("2020-01-01", None))]:
+            st.markdown(f"**{lbl}**")
+            kpi_row("V7", bt["V7"].loc[per], bt["SPX"].loc[per])
+    with tabs[3]:
+        w = bt[[f"w_{a}" for a in ["SPY", "QQQ", "GLD", "TLT", "XOM", "CASH"]]]
+        w.columns = ["SPY", "QQQ", "GLD", "TLT", "XOM", "T-bills / borrowed"]
+        st.markdown("Average share of the account, whole history")
+        st.dataframe(w.mean().to_frame("average").T.style.format("{:.1%}"), width="stretch", hide_index=True)
+        st.markdown("Latest day")
+        st.dataframe(w.iloc[[-1]].style.format("{:.1%}"), width="stretch")
+
+elif view == "V7 live":
+    st.markdown("### V7 · live paper trading")
+    daily_hist, intra = alpaca_history()
+    if daily_hist is not None and len(daily_hist) >= 2:
+        eq = daily_hist
+    elif has_live:
+        eq = live_daily.set_index("date")["equity"]
+    else:
+        eq = pd.Series(dtype=float)
+    if len(eq) < 2:
+        st.info("V7 has not started trading yet. Once the daily run is switched on, the account's candles, every trade and the daily signals appear here. "
+                "Choose **V7 backtest** in the sidebar to explore 2007 to now.")
+    if has_live:
+        last = live_daily.sort_values("date").iloc[-1]
+        c = st.columns(5)
+        c[0].metric("Account value", f"${last['equity']:,.0f}")
+        c[1].metric("Target exposure", f"{last['target_exposure']:.2f}x")
+        c[2].metric("HMM P(stress)", f"{last['p_stress']:.0%}")
+        c[3].metric("Brake", "ON" if str(last["brake"]) == "True" else "off")
+        c[4].metric("TLT", "held" if str(last["tlt_held"]) == "True" else "excluded")
+    trades = load_csv(LIVE_TRADES)
+    events = []
+    if trades is not None and len(trades):
+        ft = pd.to_datetime(trades["filled_at"], utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None)
+        events = [{"time": t, "side": s, "label": sym} for t, s, sym in zip(ft, trades["side"], trades["symbol"])]
+    spy = spy_daily((eq.index[0] if len(eq) else pd.Timestamp.today()) - pd.Timedelta(days=400))
+    start = (eq.index[0] if len(eq) else pd.Timestamp.today()) - pd.Timedelta(days=400)
+    show_chart({"name": "V7 · paper account value", "short": "V7", "payload": dc.series_payload(equity_candles(eq) if len(eq) >= 2 else None, intraday_candles(intra), events),
+                "note": "No V7 account history yet."}, asset_panes(lambda tk: asset_daily(tk, start)), theme, default_range="3M")
+    tabs = st.tabs(["Trades", "Monthly / yearly returns", "Daily log"])
+    with tabs[0]:
+        if trades is None or trades.empty:
+            st.info("No trades yet.")
+        else:
+            trades_ui(trades, "filled_at", ["filled_at", "symbol", "side", "filled_qty", "filled_avg_price", "filled_value", "status", "order_id"], "live")
+    with tabs[1]:
+        if len(eq) >= 2 and spy is not None:
+            g = st.radio("Period", ["Monthly", "Yearly"], horizontal=True, key="g_live")
+            st.dataframe(returns_table(eq.pct_change(fill_method=None), spy["close"].pct_change(fill_method=None).reindex(eq.index), g), width="stretch")
+        else:
+            st.info("Not enough history yet.")
+    with tabs[2]:
+        st.dataframe(live_daily.sort_values("date", ascending=False) if has_live else pd.DataFrame(), width="stretch", height=380)
+
 else:
-    st.info("No data on or before the v2 start date yet.")
-
-st.subheader("Regime History")
-st.dataframe(log[["date", "regime", "target_exposure", "action"]].sort_values("date", ascending=False), use_container_width=True)
-
-log["running_max"] = log["equity"].cummax()
-log["drawdown"] = (log["equity"] - log["running_max"]) / log["running_max"]
-st.subheader("Drawdown")
-st.line_chart(log.set_index("date")["drawdown"])
-
-st.caption(f"Last updated: {latest['date']}")
+    v2 = load_csv(V2_LOG, parse_dates=["date"])
+    st.markdown("### Old strategy V2 · archived")
+    st.caption("Equal-weight SPY, QQQ, GLD, TLT, XOM at 1.0x or 0x from the HMM regime. Ran on the old paper account from 2026-08-24 to 2026-12-02.")
+    eq = v2.groupby("date")["equity"].last()
+    events = []
+    for _, r in v2[v2["action"].notna()].iterrows():
+        for side, sym in re.findall(r"(buy|close)[^;]*?\b(SPY|QQQ|GLD|TLT|XOM|BIL)\b", str(r["action"])):
+            events.append({"time": r["date"], "side": "buy" if side == "buy" else "sell", "label": sym})
+    spy = spy_daily(eq.index[0] - pd.Timedelta(days=30))
+    v2_start = eq.index[0] - pd.Timedelta(days=30)
+    show_chart({"name": "V2 · old paper account value", "short": "V2", "payload": dc.series_payload(equity_candles(eq), None, events)},
+               asset_panes(lambda tk: (lambda d: d.loc[v2_start:] if d is not None else None)(asset_daily(tk, v2_start)), intraday=False), theme, default_range="All")
+    if spy is not None:
+        kpi_row("V2", eq.pct_change(fill_method=None), spy["close"].pct_change(fill_method=None).reindex(eq.index))
+    st.markdown("**Every action the old strategy took**")
+    acts = v2[v2["action"].notna()][["date", "regime", "target_exposure", "action", "equity"]].sort_values("date", ascending=False)
+    st.dataframe(acts, width="stretch", height=380, hide_index=True)

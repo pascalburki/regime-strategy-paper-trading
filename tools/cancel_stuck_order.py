@@ -1,10 +1,10 @@
 import os
-from alpaca.trading.client import TradingClient
+import sys
 
-api_key = os.environ.get("ALPACA_KEY")
-api_secret = os.environ.get("ALPACA_SECRET")
-trading_client = TradingClient(api_key, api_secret, paper=True)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from qlab.live import client
 
-order_id = "15220bcf-3fb2-451b-8c16-0db6ca7d8ffc"
-trading_client.cancel_order_by_id(order_id)
-print(f"Cancel request sent for order {order_id}")
+if len(sys.argv) != 2:
+    sys.exit("usage: python tools/cancel_stuck_order.py <order id>   (find ids with tools/check_open_orders.py)")
+client().cancel_order_by_id(sys.argv[1])
+print(f"Cancel request sent for order {sys.argv[1]}")

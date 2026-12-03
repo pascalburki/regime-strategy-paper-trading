@@ -1,24 +1,14 @@
 import os
-from alpaca.trading.client import TradingClient
-from alpaca.trading.requests import GetOrdersRequest
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from alpaca.trading.enums import QueryOrderStatus
+from alpaca.trading.requests import GetOrdersRequest
 
-api_key = os.environ.get("ALPACA_KEY")
-api_secret = os.environ.get("ALPACA_SECRET")
-trading_client = TradingClient(api_key, api_secret, paper=True)
+from qlab.live import client
 
-request = GetOrdersRequest(status=QueryOrderStatus.OPEN)
-orders = trading_client.get_orders(filter=request)
-
+orders = client().get_orders(filter=GetOrdersRequest(status=QueryOrderStatus.OPEN))
 if not orders:
     print("No open orders.")
-else:
-    print(f"{len(orders)} open order(s):\n")
-    for o in orders:
-        print(f"Symbol: {o.symbol}")
-        print(f"  Side: {o.side.value}")
-        print(f"  Qty: {o.qty}, Notional: {o.notional}")
-        print(f"  Status: {o.status.value}")
-        print(f"  Submitted: {o.submitted_at}")
-        print(f"  Order ID: {o.id}")
-        print()
+for o in orders:
+    print(f"{o.symbol:5s} {o.side.value:4s} qty {o.qty} notional {o.notional} status {o.status.value} submitted {o.submitted_at} id {o.id}")
