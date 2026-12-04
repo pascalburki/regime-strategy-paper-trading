@@ -278,7 +278,8 @@ def main():
     fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.6))
     for ax, (a, av, b, bv, title) in zip(axes, slices):
         m = np.array([[cell(**{a: x, b: y})[0] for y in bv] for x in av])
-        ax.imshow(m, cmap="Greens", aspect="auto")
+        ax.pcolormesh(np.arange(m.shape[1] + 1) - 0.5, np.arange(m.shape[0] + 1) - 0.5, m, cmap="Greens", edgecolors="white", linewidth=0.5)
+        ax.invert_yaxis()
         di, dj = av.index(getattr(cfg, a)), bv.index(getattr(cfg, b))
         for (i, j), v in np.ndenumerate(m):
             ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color="white" if (v - m.min()) / (m.max() - m.min() + 1e-9) > 0.6 else INK)
@@ -309,7 +310,9 @@ def main():
     grid = mr.unstack()
     fig, ax = plt.subplots(figsize=(6.6, 4.6))
     lim = np.nanmax(np.abs(grid.to_numpy()))
-    ax.imshow(grid.to_numpy(), cmap="RdYlGn", vmin=-lim, vmax=lim, aspect="auto")
+    ax.pcolormesh(np.arange(13) - 0.5, np.arange(len(grid) + 1) - 0.5, np.ma.masked_invalid(grid.to_numpy()), cmap="RdYlGn", vmin=-lim, vmax=lim,
+                  edgecolors="white", linewidth=0.5)
+    ax.invert_yaxis()
     for (i, j), v in np.ndenumerate(grid.to_numpy()):
         if not np.isnan(v):
             ax.text(j, i, f"{v * 100:.1f}", ha="center", va="center", fontsize=6.3, color=INK)
