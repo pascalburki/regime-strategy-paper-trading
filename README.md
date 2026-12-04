@@ -25,7 +25,7 @@ Trading at the next day's open, 5 bps trading costs, borrowing at the T-bill rat
 - **The honest numbers are the first two rows.** V7.1's backtest looks better because its settings were picked while looking at the whole history; that hindsight was worth about 0.1 Sharpe and 2–4 points of drawdown.
 - **Similar return to the S&P 500 with a third of the drawdown.** In 2008, with settings chosen before 2008, the walk-forward lost 7.6% while the S&P 500 lost 37%.
 - **On years never studied (Dec 2000–2006)** V7.2 earned 8.3% a year with Sharpe 0.88 and a −17.7% max drawdown; the S&P 500 earned 2.9% with Sharpe 0.25 and −42%.
-- **Alpha of 6.9% a year** against the S&P 500 (t-stat 4.0, rf = 0) at a beta of 0.35.
+- **Alpha of 6.9% a year** against the S&P 500 (2007–now, t-stat 3.95, rf = 0) at a beta of 0.35.
 
 ## How V7.2 works
 
@@ -66,7 +66,7 @@ Each idea was tested and dropped because it did not improve the risk-adjusted re
 
 - **Slow bear markets.** The strategy loses most when markets decline steadily without volatility spikes (2001, 2022): the brake rarely switches on.
 - **Sudden crashes.** It reacts at the next open; at peak exposure (2x) a 1987-style overnight crash would cost roughly 30%.
-- **More return costs more drawdown.** Each extra 1% of volatility target adds about 0.5% a year and 1.5–2 points of drawdown.
+- **More return costs more drawdown.** Each extra 1% of volatility target adds about 0.5–1% a year and 1.5–2 points of drawdown (paper, Table 12).
 - **Model assumptions.** Results depend on the assumed trading costs (5 bps) and borrowing rate (T-bill + 2.25%).
 
 ## Project history
