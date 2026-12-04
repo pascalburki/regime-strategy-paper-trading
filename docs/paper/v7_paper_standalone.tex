@@ -10,11 +10,15 @@
 \usepackage{float}
 \usepackage{enumitem}
 \usepackage{xcolor}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{22pt plus 4pt minus 2pt}{10pt}
 \usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
 \captionsetup{font=small,labelfont=bf,skip=3pt}
 \setlist{itemsep=1pt,topsep=2pt}
 \setlength{\parindent}{0pt}
 \raggedbottom
+\setlength{\intextsep}{16pt plus 4pt minus 2pt}
 \renewcommand{\topfraction}{0.95}\renewcommand{\bottomfraction}{0.9}\renewcommand{\textfraction}{0.05}\renewcommand{\floatpagefraction}{0.85}
 \setlength{\textfloatsep}{10pt plus 2pt minus 2pt}\setlength{\floatsep}{8pt plus 2pt minus 2pt}
 \makeatletter\setlength{\@fptop}{0pt}\setlength{\@fpsep}{10pt}\setlength{\@fpbot}{0pt plus 1fil}\makeatother
@@ -71,11 +75,30 @@
 \newcommand{\kpi}[2]{\begin{minipage}[t]{0.125\linewidth}\centering{\Large\textbf{#1}}\\[1pt]{\footnotesize #2}\end{minipage}}
 
 \begin{document}
-\begin{center}
-{\LARGE\textbf{V7: Regime-Aware Volatility Targeting}}\\[4pt]
-{\large Pascal Burki} \quad\textbullet\quad {\small Backtest \startDate\ to \lastDate\ \textbullet\ next-open execution, 5 bps costs, borrowing at T-bill + 2.25\%, Sharpe at rf = 0}
-\end{center}
-\vspace{2pt}
+\begin{titlepage}
+\centering
+\vspace*{5cm}
+{\Huge\bfseries V7: Regime-Aware Volatility Targeting\par}
+\vspace{0.6cm}
+{\Large A systematic multi-asset strategy with a Hidden Markov Model stress brake\par}
+\vspace{2.2cm}
+{\Large Pascal Burki\par}
+\vspace{0.4cm}
+{\large Prism Technologies SA \textbullet\ Internship 2026\par}
+\vspace{0.3cm}
+{\large December 2026\par}
+\vfill
+\begin{tabular}{rl}
+Assets & SPY, QQQ, GLD, TLT, XOM; T-bills (BIL) for cash \\
+Backtest & \startDate\ to \lastDate, trading at the next day's open \\
+Assumptions & 5 bps per trade, borrowing at T-bill + 2.25\%, Sharpe ratios at rf = 0 \\
+Live & \$100{,}000 Alpaca paper account since 4 December 2026 \\
+Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
+\end{tabular}
+\vspace{1.5cm}
+\end{titlepage}
+
+\section{Results}
 \noindent\rule{\linewidth}{0.4pt}\\[4pt]
 \kpi{\vCAGR}{CAGR (S\&P \sCAGR)}\hfill
 \kpi{\vSharpe}{Sharpe (S\&P \sSharpe)}\hfill
@@ -109,6 +132,7 @@
 \end{itemize}
 \end{minipage}
 
+
 \begin{table}[H]\centering\footnotesize
 \caption{Performance by period.}
 \setlength{\tabcolsep}{3.2pt}
@@ -127,18 +151,82 @@ S\&P 500 (SPY) & 10.6\% & 0.61 & $-$55.2\% & 8.6\% & 0.52 & $-$55.2\% & 14.4\% &
 \end{table}
 
 \begin{table}[H]\centering\footnotesize
-\caption{Total return and return per GMV. GMV (gross market value) = sum of all positions at the start of each day; V7 holds no shorts, so GMV = exposure. Return per GMV = average yearly return $\div$ average GMV: what each dollar actually invested earned. P\&L / average GMV = total dollar profit 2007--now $\div$ average dollars invested.}
+\caption{Total return and return per GMV. GMV (gross market value) = sum of all positions at the start of each day; V7 holds no shorts, so GMV = exposure. Average GMV as a multiple of the account and in dollars per \$100k of account. Return per GMV = average yearly return $\div$ average GMV: what each dollar actually invested earned. P\&L / average GMV = total dollar profit 2007--now $\div$ average dollars invested over the period (the account grows from \$100k, so later years weigh more).}
 \setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{lrrrrrrrr}
 \toprule
  & \multicolumn{3}{c}{Total return} & \multicolumn{2}{c}{Average GMV} & \multicolumn{2}{c}{Yearly return} & \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
- & 2007--now & 2007--2019 & 2020--now & $\times$ NAV & \$ & per GMV & per NAV & P\&L / avg GMV \\
+ & 2007--now & 2007--2019 & 2020--now & $\times$ NAV & per \$100k & per GMV & per NAV & P\&L / avg GMV \\
 \midrule
-V7 & 866\% & 293\% & 146\% & 1.08x & \$360k & 11.1\% & 12.0\% & 240\% \\
-V7 walk-forward & 779\% & 266\% & 140\% & 1.09x & \$335k & 10.6\% & 11.5\% & 232\% \\
-V7 at 6\% target & 434\% & 170\% & 98\% & 0.73x & \$168k & 11.9\% & 8.7\% & 258\% \\
-S\&P 500 (SPY) & 632\% & 190\% & 152\% & 1.00x & \$259k & 12.0\% & 12.0\% & 244\% \\
+V7 & 866\% & 293\% & 146\% & 1.08x & \$108k & 11.1\% & 12.0\% & 240\% \\
+V7 walk-forward & 779\% & 266\% & 140\% & 1.09x & \$109k & 10.6\% & 11.5\% & 232\% \\
+V7 at 6\% target & 434\% & 170\% & 98\% & 0.73x & \$73k & 11.9\% & 8.7\% & 258\% \\
+S\&P 500 (SPY) & 632\% & 190\% & 152\% & 1.00x & \$100k & 12.0\% & 12.0\% & 244\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_equity.pdf}
+\caption{Growth of \$100k and drawdowns. Dotted: walk-forward (settings re-chosen each year from past data only).}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_yearly.pdf}
+\caption{Calendar-year returns.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_rolling.pdf}
+\includegraphics[width=0.9\linewidth]{fig_rolling_sharpe.pdf}
+\caption{Rolling 12-month return and rolling 3-year Sharpe ratio.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_monthly.pdf}
+\caption{Every month since 2007.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_scatter.pdf}
+\caption{Monthly returns against the S\&P 500 and their distribution.}
+\end{figure}
+
+\section{Why it works}
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_why.pdf}
+\caption{\textbf{Why it works.} S\&P 500, 2007--now. Volatility persists from one month to the next; returns do not follow it. In the wildest fifth of months volatility is \qVolMult\ times the calmest fifth, the return only \qRetMult\ times: return per unit of risk falls from \qCalmRatio\ to \qWildRatio. Cutting exposure when volatility is high gives up little return and removes much of the risk.}
+\vspace{6pt}{\footnotesize
+\captionof{table}{Predicting the next 21 trading days of the S\&P 500 (OLS, Newey--West t-statistics). Volatility regressions in logs.}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Next-month volatility} & \multicolumn{2}{c}{Next-month return} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Predictor & $R^2$ & t-stat & $R^2$ & t-stat \\
+\midrule
+SPY volatility, past 21 days & 0.37 & 13.2 & 0.003 & 0.6 \\
+SPY volatility, past 63 days & 0.33 & 11.3 & 0.003 & 0.7 \\
+HMM volatility forecast & 0.33 & 12.0 & 0.006 & 1.0 \\
+VIX & 0.50 & 19.6 & 0.010 & 1.2 \\
+HMM probability of stress & 0.24 & 9.4 & 0.003 & 0.6 \\
+SPY return, past 12 months & 0.21 & $-$8.3 & 0.001 & $-$0.3 \\
+\bottomrule
+\end{tabular}
+}
+\end{figure}
+
+\begin{table}[H]\centering\footnotesize
+\caption{What the timing adds. OLS of V7's daily return on its five assets gives the best fixed-weight copy (\tWeights; $R^2$ \tR), scaled to V7's volatility. Monthly beta to the S\&P 500: \betaUp\ in up months, \betaDn\ in down months; in the S\&P's worst 10\% of months V7 averaged \worstTenV\ against \worstTenS.}
+\begin{tabular}{lrrrr}
+\toprule
+ & CAGR & Sharpe & Max drawdown & Calmar \\
+\midrule
+V7, 2007--now & 12.1\% & 1.14 & $-$13.0\% & 0.94 \\
+Best fixed-weight copy, 2007--now (in-sample) & 10.2\% & 0.97 & $-$23.2\% & 0.44 \\
+\midrule
+V7, 2017--now & 15.3\% & 1.34 & $-$13.0\% & 1.18 \\
+Copy fitted on 2007--16, held 2017--now & 11.6\% & 1.06 & $-$20.8\% & 0.56 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -169,69 +257,7 @@ Fama--French 5 + momentum & 8.3\% & 5.0 & 0.36 & $-$0.11 & 0.10 & -- & -- & 0.48
 \end{tabular}
 \end{table}
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\linewidth]{fig_equity.pdf}
-\caption{Growth of \$100k and drawdowns. Dotted: walk-forward (settings re-chosen each year from past data only).}
-\end{figure}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\linewidth]{fig_yearly.pdf}
-\caption{Calendar-year returns.}
-\end{figure}
-
-\begin{table}[H]\centering\footnotesize
-\caption{What the timing adds. OLS of V7's daily return on its five assets gives the best fixed-weight copy (\tWeights; $R^2$ \tR), scaled to V7's volatility. Monthly beta to the S\&P 500: \betaUp\ in up months, \betaDn\ in down months; in the S\&P's worst 10\% of months V7 averaged \worstTenV\ against \worstTenS.}
-\begin{tabular}{lrrrr}
-\toprule
- & CAGR & Sharpe & Max drawdown & Calmar \\
-\midrule
-V7, 2007--now & 12.1\% & 1.14 & $-$13.0\% & 0.94 \\
-Best fixed-weight copy, 2007--now (in-sample) & 10.2\% & 0.97 & $-$23.2\% & 0.44 \\
-\midrule
-V7, 2017--now & 15.3\% & 1.34 & $-$13.0\% & 1.18 \\
-Copy fitted on 2007--16, held 2017--now & 11.6\% & 1.06 & $-$20.8\% & 0.56 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{fig_why.pdf}
-\caption{\textbf{Why it works.} S\&P 500, 2007--now. Volatility persists from one month to the next; returns do not follow it. In the wildest fifth of months volatility is \qVolMult\ times the calmest fifth, the return only \qRetMult\ times: return per unit of risk falls from \qCalmRatio\ to \qWildRatio. Cutting exposure when volatility is high gives up little return and removes much of the risk.}
-\vspace{6pt}{\footnotesize
-\captionof{table}{Predicting the next 21 trading days of the S\&P 500 (OLS, Newey--West t-statistics). Volatility regressions in logs.}
-\begin{tabular}{lrrrr}
-\toprule
- & \multicolumn{2}{c}{Next-month volatility} & \multicolumn{2}{c}{Next-month return} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}
-Predictor & $R^2$ & t-stat & $R^2$ & t-stat \\
-\midrule
-SPY volatility, past 21 days & 0.37 & 13.2 & 0.003 & 0.6 \\
-SPY volatility, past 63 days & 0.33 & 11.3 & 0.003 & 0.7 \\
-HMM volatility forecast & 0.33 & 12.0 & 0.006 & 1.0 \\
-VIX & 0.50 & 19.6 & 0.010 & 1.2 \\
-HMM probability of stress & 0.24 & 9.4 & 0.003 & 0.6 \\
-SPY return, past 12 months & 0.21 & $-$8.3 & 0.001 & $-$0.3 \\
-\bottomrule
-\end{tabular}
-}
-\end{figure}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.8\linewidth]{fig_rolling.pdf}
-\includegraphics[width=0.8\linewidth]{fig_rolling_sharpe.pdf}
-\caption{Rolling 12-month return and rolling 3-year Sharpe ratio.}
-\end{figure}
-
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{fig_monthly.pdf}
-\caption{Every month since 2007.}
-\end{figure}
-
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{fig_scatter.pdf}
-\caption{Monthly returns against the S\&P 500 and their distribution.}
-\end{figure}
-
+\section{Risk and drawdowns}
 \begin{table}[H]\centering\footnotesize
 \caption{The six largest V7 drawdowns (days are calendar days).}
 \begin{tabular}{llllrrr}
@@ -249,12 +275,13 @@ Peak & Trough & Recovered & V7 & S\&P same dates & To trough & To recover \\
 \end{table}
 
 \begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{fig_exposure.pdf}
+\includegraphics[width=0.9\linewidth]{fig_exposure.pdf}
 \caption{Exposure (red: HMM brake on) and holdings; average share of the account in brackets.}
 \end{figure}
 
+\section{Robustness and significance}
 \begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{fig_stability.pdf}
+\includegraphics[width=0.9\linewidth]{fig_stability.pdf}
 \caption{Robustness: Sharpe for nearby settings (box = chosen). 84\% of 116 tested settings are within 0.05 Sharpe of the default. Look-ahead audit: signals recomputed with all later data removed (26 dates) are identical.}
 \end{figure}
 
@@ -290,11 +317,7 @@ Target & CAGR & Sharpe & Max drawdown & Calmar & Realized vol \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[H]\centering
-\includegraphics[width=0.8\linewidth]{fig_mc.pdf}
-\caption{Ten-year Monte Carlo of \$100k (5,000 paths of 21-day blocks): median, 25--75\% and 5--95\% bands.}
-\end{figure}
-
+\section{Real money and outlook}
 \begin{table}[H]\centering\footnotesize
 \caption{Real-money settings, 2007--now: the exposure cap (1x = no borrowing) and higher trading costs.}
 \begin{tabular}{lrrrr}
@@ -311,6 +334,11 @@ Costs 20 bps per trade (backtest: 5) & 10.5\% & 1.00 & $-$15.3\% & 0.69 \\
 \end{tabular}
 \end{table}
 
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_mc.pdf}
+\caption{Ten-year Monte Carlo of \$100k (5,000 paths of 21-day blocks): median, 25--75\% and 5--95\% bands.}
+\end{figure}
+
 \begin{table}[H]\centering\footnotesize
 \caption{Ten-year Monte Carlo.}
 \begin{tabular}{lrrrrrrr}
@@ -325,7 +353,8 @@ S\&P 500 & \$280k & \$112k & \$654k & 3.2\% & $-$33.5\% & 96\% & $-$63.5\% \\
 
 \textbf{Live.} Since 4 December 2026 V7 trades a \$100{,}000 Alpaca paper account every weekday after the US close (GitHub Actions; logs in the repository). Review in August 2027: at least 95\% of runs on time; live return within 1--2\% a year of the backtest over the same days; fill slippage under 0.05\%; drawdown inside the Monte Carlo range; brake and re-entry behaving as backtested. Real money would start small and at a 1x cap.
 
+\medskip
 \textbf{Limits.} Asset list chosen with hindsight (QQQ, gold); settings fitted on the full sample (walk-forward is the honest estimate); Sharpe lead over the S\&P after 2020 not yet significant; a 1987-style overnight crash at peak exposure would cost about 31\%. Rejected after testing: more assets, other timing signals (VIX, credit, trend), intraday trading and stops, whole-portfolio stop rules. Code and live dashboard: \url{https://github.com/pascalburki/regime-strategy-paper-trading}.
 
-\vspace{4pt}{\footnotesize\textit{I chose the project, the research questions and what to test, followed every analysis, and made the decisions about the strategy. AI (Claude) helped with the code and the write-up. Learning project, not investment advice.}}
+\bigskip{\footnotesize\textit{I chose the project, the research questions and what to test, followed every analysis, and made the decisions about the strategy. AI (Claude) helped with the code and the write-up. Learning project, not investment advice.}}
 \end{document}

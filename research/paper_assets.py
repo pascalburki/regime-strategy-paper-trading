@@ -127,7 +127,7 @@ def main():
         nav = 100000 * (1 + x).cumprod().shift(1).fillna(1.0)
         gmv_usd = (g * nav).mean()
         pnl = 100000 * ((1 + x).prod() - 1)
-        lines.append(f"{name} & " + " & ".join(pct(t, 0) for t in tots) + f" & {num(g.mean())}x & \\${gmv_usd / 1000:,.0f}k & "
+        lines.append(f"{name} & " + " & ".join(pct(t, 0) for t in tots) + f" & {num(g.mean())}x & \\${g.mean() * 100:,.0f}k & "
                      f"{pct(x.mean() * 252 / g.mean())} & {pct(x.mean() * 252)} & {pct(pnl / gmv_usd, 0)} \\\\")
         if name == "V7":
             macros |= {"vTot": pct(tots[0], 0), "vRetGMV": pct(x.mean() * 252 / g.mean())}
@@ -408,7 +408,7 @@ def main():
         f.write("\n".join(lines))
     q = pd.qcut(past_vol, 5, labels=False)
     qt = pd.DataFrame({"ret": fwd_ret.groupby(q).mean() * 12, "vol": fwd_vol.groupby(q).mean()})
-    fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(6.8, 2.35))
+    fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(6.6, 2.35))
     m = past_vol.notna() & fwd_vol.notna() & fwd_ret.notna()
     a1.scatter(past_vol[m][::4], fwd_vol[m][::4], s=2, color=BLUE, alpha=0.3)
     a1.set_xscale("log"); a1.set_yscale("log")
