@@ -27,8 +27,11 @@ VARIANTS = {
     "V8 UUP 2x": shadow.Config(assets=WITH_UUP),
     "V8 UUP 2x, dollar 6m trend": shadow.Config(assets=WITH_UUP, trend_flat=("UUP",), trend_lookback=126),
     "V8 UUP switch-in for TLT": shadow.Config(assets=WITH_UUP, bond_alt="UUP"),
-    "V7 1x": shadow.Config(max_exposure=1.0),
+    "V7-F (fixed settings, 2x)": shadow.Config(),
+    "V7-F 1x": shadow.Config(max_exposure=1.0),
+    "V7 ensemble 1x": vt.Config(max_exposure=1.0),
 }
+ENSEMBLE = {"V7 ensemble 1x"}  # these variants trade the average of V7's 216 ensemble settings
 ALL = ["SPY", "QQQ", "GLD", "TLT", "XOM", "UUP"]
 
 
@@ -53,9 +56,14 @@ def log_targets(market, hmm):
         if (str(last.date()), name) in done:
             continue
         c = cfg.but(month_end_today=month_end)
-        W = shadow.build_targets(c, market, hmm)
+        if name in ENSEMBLE:
+            members = vt.ensemble_members(c)
+            W, share, _ = vt.build_targets_ensemble(members, market, vt.load_ensemble_hmms(members, refresh=False), return_parts=True)
+            brake = round(float(share.iloc[-1]), 3)
+        else:
+            W = shadow.build_targets(c, market, hmm)
+            brake = bool(vt.brake_state(c, hmm, W.index).iloc[-1])
         w = W.iloc[-1]
-        brake = bool(vt.brake_state(c, hmm, W.index).iloc[-1])
         rows.append({"date": str(last.date()), "next_session": str(next_session.date()), "variant": name, "exposure": round(float(w.sum()), 4),
                      "brake": brake, **{a: round(float(w.get(a, 0.0)), 4) for a in ALL}})
     if rows:
@@ -64,7 +72,7 @@ def log_targets(market, hmm):
     print(f"Signals from the close of {last.date()} -> next open {next_session.date()} ({'month-end' if month_end else 'mid-month'}); "
           f"{len(rows)} new target row(s) logged")
     for r in rows:
-        print(f"  {r['variant']:28s} exposure {r['exposure']:.2f}x  " + "  ".join(f"{a} {r[a]:.2f}" for a in ALL) + ("  [brake on]" if r["brake"] else ""))
+        print(f"  {r['variant']:28s} exposure {r['exposure']:.2f}x  " + "  ".join(f"{a} {r[a]:.2f}" for a in ALL) + (f"  [brake on in {r['brake']:.0%} of settings]" if not isinstance(r["brake"], bool) else ("  [brake on]" if r["brake"] else "")))
 
 
 def rebuild_nav(market, hmm):
@@ -81,9 +89,10 @@ def rebuild_nav(market, hmm):
         res = engine.run(t, market, "next_open", VARIANTS[name].band_pct / len(VARIANTS[name].assets), VARIANTS[name].cost_bps)
         out[name] = 100000 * (1 + res.returns).cumprod()
     v7cfg = vt.Config()
-    W7 = vt.build_targets(v7cfg, market, hmm).reindex(idx)
+    members = vt.ensemble_members(v7cfg)
+    W7 = vt.build_targets_ensemble(members, market, vt.load_ensemble_hmms(members, refresh=False)).reindex(idx)
     r7 = engine.run(W7, market, "next_open", v7cfg.band_pct / len(v7cfg.assets), v7cfg.cost_bps).returns
-    out["V7 (backtest, same days)"] = 100000 * (1 + r7).cumprod()
+    out["V7 live version (ensemble backtest, same days)"] = 100000 * (1 + r7).cumprod()
     out["SPY"] = 100000 * (1 + market.ret["SPY"].reindex(r7.index)).cumprod()
     nav = pd.DataFrame(out).round(2)
     nav.index.name = "date"

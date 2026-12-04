@@ -8,6 +8,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from qlab.data import store
+from qlab import engine
 from qlab.strategies import catalog
 from qlab.strategies import vol_target as vt
 
@@ -25,7 +26,11 @@ def adjusted_ohlc(ticker, idx):
 def main():
     cfg = catalog.STRATEGIES["V7"][1]
     market, hmm = vt.load(cfg, refresh=os.environ.get("DATA_OFFLINE") != "1")
-    res = vt.run(cfg, market, hmm)
+    members = vt.ensemble_members(cfg)
+    hmms = vt.load_ensemble_hmms(members, refresh=False)
+    W, brake_share, _ = vt.build_targets_ensemble(members, market, hmms, return_parts=True)
+    res = engine.run(W, market, cfg.execution, cfg.band_pct / len(cfg.assets), cfg.cost_bps)  # V7 = the ensemble average
+    old = vt.run(cfg, market, hmm)  # old V7: one fixed setting, kept for comparison
     idx = res.returns.index
     assets = list(cfg.assets)
 
@@ -51,11 +56,11 @@ def main():
     eq_low = np.minimum.reduce([eq_open * (1 + dn), eq_open, eq_close])
 
     spy = adjusted_ohlc("SPY", idx)
-    braking = vt.brake_state(cfg, hmm, idx)
-    daily = pd.DataFrame({"V7": res.returns, "SPX": market.ret["SPY"].reindex(idx), "V6": catalog.run("V6", market, hmm).returns.reindex(idx),
+    braking = brake_share.reindex(idx).fillna(0.0)
+    daily = pd.DataFrame({"V7": res.returns, "SPX": market.ret["SPY"].reindex(idx), "V7_old": old.returns.reindex(idx), "V6": catalog.run("V6", market, hmm).returns.reindex(idx),
                           "v7_open": eq_open, "v7_high": eq_high, "v7_low": eq_low, "v7_close": eq_close,
                           "spy_open": spy["open"], "spy_high": spy["high"], "spy_low": spy["low"], "spy_close": spy["close"],
-                          "exposure": h_end[assets].sum(axis=1), "brake": braking.astype(int), "p_stress": hmm["p_stress"].reindex(idx).ffill()})
+                          "exposure": h_end[assets].sum(axis=1), "brake": braking.round(3), "p_stress": hmm["p_stress"].reindex(idx).ffill()})
     for a in assets + ["CASH"]:
         daily[f"w_{a}"] = h_end[a]
     for a in ["QQQ", "GLD", "TLT", "XOM"]:

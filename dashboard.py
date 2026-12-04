@@ -16,11 +16,13 @@ V2_LOG = os.path.join(ROOT, "archive", "v2", "strategy_log.csv")
 SHADOW_TARGETS = os.path.join(ROOT, "logs", "v8_shadow_targets.csv")
 SHADOW_NAV = os.path.join(ROOT, "logs", "v8_shadow_nav.csv")
 SHADOW_INFO = {
-    "V8 UUP switch-in for TLT": "V7 + the dollar (UUP) in TLT's slot, only while the bond rule has TLT out",
-    "V8 UUP 1x": "V7 + UUP as a 6th asset, exposure capped at 1x (no borrowing)",
-    "V8 UUP 2x": "V7 + UUP as a 6th asset, cap 2x",
-    "V8 UUP 2x, dollar 6m trend": "V7 + UUP, held only while the dollar's 6-month trend is up, cap 2x",
-    "V7 1x": "V7 itself with the cap at 1x: the planned real-money setting",
+    "V7-F (fixed settings, 2x)": "V7 before the ensemble: one setting (brake 50%/4%, bond rule -0.25, XOM 5%, 20-day HMM), chosen with hindsight",
+    "V7-F 1x": "the same V7-F with exposure capped at 1x (no borrowing)",
+    "V7 ensemble 1x": "the live V7 (average of 216 settings) capped at 1x: the planned real-money setting",
+    "V8 UUP switch-in for TLT": "V7 + the dollar (UUP) in TLT's slot, only while the bond rule has TLT out (research; the dollar part is hindsight)",
+    "V8 UUP 1x": "V7 + UUP as a 6th asset, exposure capped at 1x (research)",
+    "V8 UUP 2x": "V7 + UUP as a 6th asset, cap 2x (research)",
+    "V8 UUP 2x, dollar 6m trend": "V7 + UUP, held only while the dollar's 6-month trend is up, cap 2x (research)",
 }
 
 st.set_page_config(page_title="V7 dashboard", layout="wide")
@@ -243,7 +245,7 @@ def trades_ui(t, time_col, cols, key):
 st.sidebar.markdown("## V7 dashboard")
 live_daily = load_csv(LIVE_DAILY, parse_dates=["date"])
 has_live = live_daily is not None and len(live_daily) > 0
-view = st.sidebar.radio("Show", ["V7 live", "V7 backtest", "V8 shadow (research)", "Old strategy V2"], index=0 if has_live else 1)
+view = st.sidebar.radio("Show", ["V7 live", "V7 backtest", "Shadow log (V7-F + research)", "Old strategy V2"], index=0 if has_live else 1)
 theme = st.sidebar.radio("Chart theme", ["Dark", "Light"], horizontal=True).lower()
 st.sidebar.markdown("---")
 st.sidebar.caption("**Charts**: scroll or pinch to zoom, drag to move; all charts stay in sync. Top = the strategy, then SPX, QQQ, GLD, TLT, XOM. "
@@ -258,14 +260,19 @@ if view == "V7 backtest":
         st.error("Run `python research/export_dashboard_data.py` first.")
         st.stop()
     st.markdown("### V7 backtest · 2007 to now")
-    st.caption("9% volatility target (max 2x) · HMM stress brake and re-entry · TLT only when its correlation with SPY is below −0.25 · "
-               "trades at the next open · 5 bps costs · borrowing at T-bill + 2.25% · daily highs/lows estimated from each holding's high/low")
+    st.caption("Ensemble: the average portfolio of 216 settings (weight window, brake level, bond rule, XOM cap, HMM window), nothing chosen from results · "
+               "9% volatility target (max 2x) · HMM stress brake and re-entry · trades at the next open · 5 bps costs · borrowing at T-bill + 2.25% · "
+               "daily highs/lows estimated from each holding's high/low")
+    st.info("Honest numbers: this backtest has no hindsight in its settings (nothing was picked from results), but the asset list and the "
+            "design were chosen while studying 2007-2026. A strict walk-forward that re-chose every setting from past data only earned "
+            "Sharpe 1.03 and a -17.4% max drawdown from 2008; the old single-setting V7 (chosen with hindsight) showed 1.14 and -13.0%. "
+            "See docs/validation/v7_validation.pdf.")
     last = bt.iloc[-1]
     c = st.columns(5)
     c[0].metric("$100k became", f"${last['v7_close']:,.0f}")
     c[1].metric("Exposure now", f"{last['exposure']:.2f}x")
     c[2].metric("HMM P(stress)", f"{last['p_stress']:.0%}")
-    c[3].metric("Brake", "ON" if last["brake"] else "off")
+    c[3].metric("Brake", share_label(last["brake"], "ON", "off", "on in {:.0%} of settings"))
     c[4].metric("Last day", str(bt.index[-1].date()))
     v7 = bt.rename(columns={"v7_open": "open", "v7_high": "high", "v7_low": "low", "v7_close": "close"})[["open", "high", "low", "close"]]
     spy = bt.rename(columns={"spy_open": "open", "spy_high": "high", "spy_low": "low", "spy_close": "close"})[["open", "high", "low", "close"]]
@@ -278,7 +285,8 @@ if view == "V7 backtest":
                 "note": "Intraday candles exist only for live trading; the backtest is daily."}, asset_panes(bt_ohlc), theme)
     tabs = st.tabs(["Compare all", "Trades", "Monthly / yearly returns", "Performance", "Holdings"])
     with tabs[0]:
-        compare_all({"V7": bt["v7_close"], "SPX": bt["spy_close"], "QQQ": bt["qqq_close"], "GLD": bt["gld_close"], "TLT": bt["tlt_close"], "XOM": bt["xom_close"]})
+        old_close = 100000 * (1 + bt["V7_old"].fillna(0)).cumprod() if "V7_old" in bt else None
+        compare_all({"V7": bt["v7_close"], **({"V7-F (hindsight)": old_close} if old_close is not None else {}), "SPX": bt["spy_close"], "QQQ": bt["qqq_close"], "GLD": bt["gld_close"], "TLT": bt["tlt_close"], "XOM": bt["xom_close"]})
     with tabs[1]:
         tr = load_csv(BT_TRADES, parse_dates=["date"]).copy()
         tr["change"] = tr["change"].map(lambda v: f"{v:+.1%}")
@@ -293,6 +301,8 @@ if view == "V7 backtest":
         for lbl, per in [("2007 to now", slice(None)), ("2007 to 2019", slice(None, "2019-12-31")), ("2020 to now", slice("2020-01-01", None))]:
             st.markdown(f"**{lbl}**")
             kpi_row("V7", bt["V7"].loc[per], bt["SPX"].loc[per])
+            if "V7_old" in bt:
+                kpi_row("V7-F (hindsight)", bt["V7_old"].loc[per], bt["SPX"].loc[per])
     with tabs[4]:
         w = bt[[f"w_{a}" for a in ["SPY", "QQQ", "GLD", "TLT", "XOM", "CASH"]]]
         w.columns = ["SPY", "QQQ", "GLD", "TLT", "XOM", "T-bills / borrowed"]
@@ -357,8 +367,8 @@ elif view == "V7 live":
     with tabs[3]:
         st.dataframe(live_daily.sort_values("date", ascending=False) if has_live else pd.DataFrame(), width="stretch", height=380)
 
-elif view == "V8 shadow (research)":
-    st.markdown("### V8 shadow · research variants, recorded live")
+elif view == "Shadow log (V7-F + research)":
+    st.markdown("### Shadow log · V7-F and research variants, recorded live")
     st.caption("No orders are sent. Every evening, right after V7's run, each variant's target portfolio is computed from the same close and written to a log "
                "that is never changed afterwards. The paper results below come from those frozen targets, traded at the next open with 5 bps costs, "
                "so they are a true out-of-sample record. Purpose: decide in August whether any variant deserves to replace V7.")
