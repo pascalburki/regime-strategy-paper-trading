@@ -2,7 +2,7 @@
 
 A systematic multi-asset strategy that sizes its risk with a volatility target and uses a Hidden Markov Model (HMM) on the S&P 500 to step back when markets turn stressed. It is backtested from 2007 to today and trades automatically every weekday on an Alpaca **paper** account (no real money).
 
-**[Live dashboard](https://regime-strategy-paper-trading-fzwpl6qglsrh4k9jtbd4iq.streamlit.app)** · **[Full report (PDF)](docs/V7_report.pdf)**
+**[Live dashboard](https://regime-strategy-paper-trading-fzwpl6qglsrh4k9jtbd4iq.streamlit.app)** · **[Paper (PDF, 6 pages)](docs/paper/v7_paper.pdf)** · **[Full report (PDF)](docs/V7_report.pdf)**
 
 On the dashboard, the comparison chart puts the same $100k into V7, the S&P 500 and each asset at the left edge of whatever period you look at, so you can see directly which did better.
 
@@ -14,12 +14,12 @@ Backtest 2007–2026, trading at the next day's open, with 5 bps trading costs a
 
 | | CAGR | Sharpe | Max drawdown | Calmar | Worst year | $100k became |
 |---|---|---|---|---|---|---|
-| **V7** | 12.1% | 1.14 | −13.0% | 0.94 | −5.9% | $965k |
-| V7, settings re-chosen each year from past data only | 11.6% | 1.09 | −13.0% | 0.89 | −5.9% | $878k |
+| **V7** | 12.1% | 1.14 | −13.0% | 0.94 | −5.9% | $966k |
+| V7, settings re-chosen each year from past data only | 11.6% | 1.09 | −13.0% | 0.89 | −5.9% | $879k |
 | S&P 500 (SPY) | 10.6% | 0.61 | −55.2% | 0.19 | −36.8% | $732k |
 
 - **Smoother, not just higher.** V7 fell 6% in 2008 while the S&P 500 fell 37%, and its realized volatility is about half the market's (10.5% vs 19.6%).
-- **Alpha of 6.9% a year** against the S&P 500 (t-stat 3.8) at a beta of 0.35.
+- **Alpha of 7.9% a year** against the S&P 500 (t-stat 4.4, rf = 0) at a beta of 0.35.
 - **Not a sure thing.** June–December 2026 was one of its weakest six-month stretches (−7.9%, about 1 in 70), when stocks and gold fell together.
 
 ## How V7 works
@@ -78,6 +78,7 @@ Safety checks before any order: fresh data from the latest closed session, weigh
 | `qlab/` | Research package: data store, signals (HMM, bond rule, volatility), backtest engine, portfolio and strategies |
 | `research/` | Full report (`v7_report.py`), look-ahead audit, protection tests, dashboard data export |
 | `dashboard.py`, `dashboard_chart.py` | Streamlit dashboard with TradingView Lightweight Charts |
+| `docs/paper/` | The 6-page paper (LaTeX source, figures, tables; rebuilt by `research/paper_assets.py`) |
 | `docs/V7_report.pdf` | The full report |
 | `logs/` | Live trading logs |
 | `archive/v2/` | Previous strategy, its logs and workflows |

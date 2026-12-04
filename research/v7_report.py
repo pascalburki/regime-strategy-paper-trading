@@ -376,7 +376,7 @@ when SPY fell 1% or more (avg {pct(spx[dn].mean(), 2)}), V7 lost {pct(rets['V7']
             x = analytics.window(rets[n], per)
             out, _, _ = sharpe_tests(x, analytics.window(spx, per) if n != "SPX" else None)
             srows[(n, p)] = out
-        ab = analytics.alpha_beta(analytics.window(rets[n], PERIODS[0][1]), market.ret["SPY"], rf)
+        ab = analytics.alpha_beta(analytics.window(rets[n], PERIODS[0][1]), market.ret["SPY"], rf * 0)
         arows[n] = {"alpha a year": ab["alpha/yr"] if n != "SPX" else 0.0, "alpha t-stat": ab["alpha t"] if n != "SPX" else np.nan, "beta": ab["beta"], "correlation with SPX": ab["corr"],
                     "R²": ab["R2"], "up capture": ab["up capture"], "down capture": ab["down capture"]}
     st_ = pd.DataFrame(srows).T
@@ -394,7 +394,7 @@ when SPY fell 1% or more (avg {pct(spx[dn].mean(), 2)}), V7 lost {pct(rets['V7']
                 table(st_, {"t-stat (mean return > 0)": lambda v: f"{v:.2f}", "p-value": lambda v: f"{v:.4f}", "Sharpe Z-score": lambda v: f"{v:.2f}",
                             "P(true Sharpe > 0)": lambda v: f"{v:.3f}", "Z-score, Sharpe vs SPX": lambda v: f"{v:.2f}", "p-value vs SPX": lambda v: f"{v:.4f}"}) +
                 f"<p><b>Deflated Sharpe:</b> after allowing for about {trials} tried settings, the Sharpe that luck alone would produce is {sr0 * np.sqrt(252):.2f}; "
-                f"the probability that V7's true Sharpe beats it is {dsr:.3f}.</p><h3>Alpha and beta vs SPX (daily returns over T-bills, 2007-now)</h3>" +
+                f"the probability that V7's true Sharpe beats it is {dsr:.3f}.</p><h3>Alpha and beta vs SPX (daily returns, rf = 0, 2007-now)</h3>" +
                 table(pd.DataFrame(arows).T, {"alpha a year": pct, "alpha t-stat": lambda v: f"{v:.2f}", "beta": lambda v: f"{v:.2f}", "correlation with SPX": lambda v: f"{v:.2f}",
                                               "R²": lambda v: f"{v:.2f}", "up capture": pct, "down capture": pct})))
 
