@@ -32,7 +32,7 @@
 \begin{titlepage}
 \centering
 \vspace*{5cm}
-{\Huge\bfseries V7: Regime-Aware Volatility Targeting\par}
+{\Huge\bfseries V7.2: Regime-Aware Volatility Targeting\par}
 \vspace{0.6cm}
 {\Large A systematic multi-asset strategy with a Hidden Markov Model stress brake\par}
 \vspace{2.2cm}
@@ -46,14 +46,16 @@
 Assets & SPY, QQQ, GLD, TLT, XOM; T-bills (BIL) for cash \\
 Backtest & \startDate\ to \lastDate, trading at the next day's open \\
 Assumptions & 5 bps per trade, borrowing at T-bill + 2.25\%, Sharpe ratios at rf = 0 \\
-Live & \$100{,}000 Alpaca paper account since 4 December 2026 \\
+Versions & V7.1: one fixed setting, chosen with hindsight; V7.2: the average of 216 settings, none chosen \\
 Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
 \end{tabular}
 \vspace{1.5cm}
 \end{titlepage}
 
 \section{The walk-forward path (no hindsight)}
-This is the one path V7 would have produced if it had been run since 2008 without hindsight: each January every setting was re-scored on data from 2004 up to the end of the previous year only, and the best was traded that year. 2008's settings never saw 2008.
+\textbf{Two versions.} V7.1 is the strategy with one fixed setting (HMM brake on above 50\%, bond rule at $-0.25$, XOM capped at 5\%, 63-day weights, 20-day HMM window), chosen while looking at the whole history. V7.2 keeps the same rules but trades the average portfolio of 216 settings, so no setting is chosen from results. This paper describes V7.2; V7.1 is shown only for comparison.
+
+This is the one path the strategy would have produced if it had been run since 2008 without hindsight: each January every setting was re-scored on data from 2004 up to the end of the previous year only, and the best was traded that year. 2008's settings never saw 2008.
 
 \noindent\rule{\linewidth}{0.4pt}\\[4pt]
 \kpi{\wfCAGR}{CAGR (S\&P \spCAGR)}\hfill
@@ -81,7 +83,7 @@ This is the one path V7 would have produced if it had been run since 2008 withou
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig_wf.pdf}
-\caption{The walk-forward path against old V7 (one setting chosen with hindsight) and the S\&P 500.}
+\caption{The walk-forward path against V7.1 (one setting chosen with hindsight) and the S\&P 500.}
 \end{figure}
 
 \begin{table}[H]\centering\footnotesize
@@ -97,7 +99,7 @@ Year & Vol window & Weight window & Brake on & Brake off & Bond rule & XOM cap &
 \end{table}
 
 \section{The ensemble: the range of possible outcomes}
-The walk-forward path is one draw. Running V7 under each of the \nMembers\ sensible settings (weight window 63/126 days; brake on 30/50/70\%; bond rule off, 0, $-0.25$, $-0.5$; XOM cap 0/5/10\%; HMM window 10/20/40 days) shows the whole range of outcomes the design produced since 2008, and how likely each is. The traded portfolio is their average.
+The walk-forward path is one draw. Running the strategy under each of the \nMembers\ sensible settings (weight window 63/126 days; brake on 30/50/70\%; bond rule off, 0, $-0.25$, $-0.5$; XOM cap 0/5/10\%; HMM window 10/20/40 days) shows the whole range of outcomes the design produced since 2008, and how likely each is. V7.2 is their average.
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig_fan.pdf}
@@ -123,7 +125,7 @@ The walk-forward path is one draw. Running V7 under each of the \nMembers\ sensi
 \end{figure}
 
 \section{The traded portfolio}
-V7 trades the average of the \nMembers\ portfolios every evening; the rest of this paper describes that portfolio from 2007.
+V7.2 holds the average of the \nMembers\ portfolios, recomputed every evening; the rest of this paper describes that portfolio from 2007.
 
 
 \vspace{4pt}
@@ -166,7 +168,7 @@ V7 trades the average of the \nMembers\ portfolios every evening; the rest of th
 \end{table}
 
 \begin{table}[H]\centering\footnotesize
-\caption{Total return and return per GMV. GMV (gross market value) = sum of all positions at the start of each day; V7 holds no shorts, so GMV = exposure. Average GMV as a multiple of the account and in dollars per \$100k of account. Return per GMV = average yearly return $\div$ average GMV: what each dollar actually invested earned. P\&L / average GMV = total dollar profit 2007--now $\div$ average dollars invested over the period (the account grows from \$100k, so later years weigh more).}
+\caption{Total return and return per GMV. GMV (gross market value) = sum of all positions at the start of each day; V7.2 holds no shorts, so GMV = exposure. Average GMV as a multiple of the account and in dollars per \$100k of account. Return per GMV = average yearly return $\div$ average GMV: what each dollar actually invested earned. P\&L / average GMV = total dollar profit 2007--now $\div$ average dollars invested over the period (the account grows from \$100k, so later years weigh more).}
 \setlength{\tabcolsep}{3.5pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr}
 \toprule
@@ -181,7 +183,7 @@ V7 trades the average of the \nMembers\ portfolios every evening; the rest of th
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig_equity.pdf}
-\caption{The traded portfolio (ensemble average) from 2007. Dashed: old V7, one fixed setting chosen with hindsight.}
+\caption{The traded portfolio (ensemble average) from 2007. Dashed: V7.1, one fixed setting chosen with hindsight.}
 \end{figure}
 
 \begin{figure}[H]\centering
@@ -224,7 +226,7 @@ Predictor & $R^2$ & t-stat & $R^2$ & t-stat \\
 \end{figure}
 
 \begin{table}[H]\centering\footnotesize
-\caption{What the timing adds. OLS of V7's daily return on its five assets gives the best fixed-weight copy (\tWeights; $R^2$ \tR), scaled to V7's volatility. Monthly beta to the S\&P 500: \betaUp\ in up months, \betaDn\ in down months; in the S\&P's worst 10\% of months V7 averaged \worstTenV\ against \worstTenS.}
+\caption{What the timing adds. OLS of V7.2's daily return on its five assets gives the best fixed-weight copy (\tWeights; $R^2$ \tR), scaled to V7.2's volatility. Monthly beta to the S\&P 500: \betaUp\ in up months, \betaDn\ in down months; in the S\&P's worst 10\% of months V7.2 averaged \worstTenV\ against \worstTenS.}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}
 \toprule
  & CAGR & Sharpe & Max drawdown & Calmar \\
@@ -259,10 +261,10 @@ Factors & Alpha/yr & t-stat & Market & Value & Momentum & Gold & Treasuries & $R
 
 \section{Risk and drawdowns}
 \begin{table}[H]\centering\footnotesize
-\caption{The six largest V7 drawdowns (days are calendar days).}
+\caption{The six largest V7.2 drawdowns (days are calendar days).}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llllrrr}
 \toprule
-Peak & Trough & Recovered & V7 & S\&P same dates & To trough & To recover \\
+Peak & Trough & Recovered & V7.2 & S\&P same dates & To trough & To recover \\
 \midrule
 \tabfile{tab_drawdowns.tex}
 \bottomrule
@@ -300,7 +302,7 @@ Target & CAGR & Sharpe & Max drawdown & Calmar & Realized vol \\
 \end{table}
 
 \section{Validation: is it fitted to history?}
-V7's settings were first chosen while looking at 2007--2026. Each test below removes that hindsight; the validation report has the full detail.
+V7.1's settings were chosen while looking at 2007--2026. Each test below removes that hindsight; the validation report has the full detail.
 \begin{table}[H]\centering\footnotesize
 \caption{Out-of-sample tests (Sharpe at rf = 0). Holdout data: gold futures before GLD, long-bond returns from the 30-year yield before TLT.}
 \setlength{\tabcolsep}{4pt}
@@ -308,30 +310,30 @@ V7's settings were first chosen while looking at 2007--2026. Each test below rem
 \toprule
 Test & Period & CAGR & Sharpe & Max DD \\
 \midrule
-Old V7: one setting, chosen with hindsight & 2008--now & 12.1\% & 1.14 & $-$13.0\% \\
+V7.1: one setting, chosen with hindsight & 2008--now & 12.1\% & 1.14 & $-$13.0\% \\
 Strict walk-forward: all 1,296 settings re-scored each January from 2004 to the year before (Section 1) & 2008--now & \wfCAGR & \wfSharpe & \wfMaxDD \\
 Monthly re-fit: best setting re-chosen each month from December 2000 to the month before & 2002--now & 11.1\% & 1.08 & $-$17.4\% \\
-V7 ensemble on exactly the same data and years as the monthly re-fit & 2002--now & 11.2\% & 1.10 & $-$14.6\% \\
-\textbf{V7 ensemble: 216 settings averaged, nothing chosen} & 2008--now & \enCAGR & \enSharpe & \enMaxDD \\
-Old V7 on years never studied & 2000--06 & 8.0\% & 0.82 & $-$23.5\% \\
-\textbf{V7 ensemble on years never studied} & 2000--06 & 8.3\% & 0.88 & $-$17.7\% \\
-V7's rules on SPY + TLT only (no asset picking) & 2008--now & 12.3\% & 1.14 & $-$14.8\% \\
+V7.2 on exactly the same data and years as the monthly re-fit & 2002--now & 11.2\% & 1.10 & $-$14.6\% \\
+\textbf{V7.2: 216 settings averaged, nothing chosen} & 2008--now & \enCAGR & \enSharpe & \enMaxDD \\
+V7.1 on years never studied & 2000--06 & 8.0\% & 0.82 & $-$23.5\% \\
+\textbf{V7.2 on years never studied} & 2000--06 & 8.3\% & 0.88 & $-$17.7\% \\
+V7.1's rules on SPY + TLT only (no asset picking) & 2008--now & 12.3\% & 1.14 & $-$14.8\% \\
 S\&P 500 & 2008--now & 10.9\% & 0.62 & $-$51.9\% \\
 \bottomrule
 \end{tabular*}
 \end{table}
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig_growth.pdf}
-\caption{V7 ensemble, old V7 and the S\&P 500 from December 2000. Shaded: 2000--2006, years none of the research used.}
+\caption{V7.2, V7.1 and the S\&P 500 from December 2000. Shaded: 2000--2006, years none of the research used.}
 \end{figure}
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig_scorecard.pdf}
-\caption{How often a process using only past data chose old V7's value. The 63-day vol window and the 4\% brake exit were never hindsight; the $-0.25$ bond rule and the 5\% XOM cap were. 2008 with settings chosen before 2008: \wfEight\ (S\&P \spEight).}
+\caption{How often a process using only past data chose V7.1's value. The 63-day vol window and the 4\% brake exit were never hindsight; the $-0.25$ bond rule and the 5\% XOM cap were. 2008 with settings chosen before 2008: \wfEight\ (S\&P \spEight).}
 \end{figure}
 
-\section{Real money and outlook}
+\section{Sensitivity and Monte Carlo}
 \begin{table}[H]\centering\footnotesize
-\caption{Real-money settings, 2007--now: the exposure cap (1x = no borrowing) and higher trading costs.}
+\caption{Sensitivity, 2007--now: the exposure cap (1x = no borrowing) and higher trading costs.}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}
 \toprule
  & CAGR & Sharpe & Max drawdown & Calmar \\
@@ -357,10 +359,7 @@ S\&P 500 & 2008--now & 10.9\% & 0.62 & $-$51.9\% \\
 \end{tabular*}
 \end{table}
 
-\textbf{Live.} Since 4 December 2026 (the ensemble from that evening) V7 trades a \$100{,}000 Alpaca paper account every weekday after the US close (GitHub Actions; logs in the repository). Review in August 2027: at least 95\% of runs on time; live return within 1--2\% a year of the backtest over the same days; fill slippage under 0.05\%; drawdown inside the Monte Carlo range; brake and re-entry behaving as backtested. Real money would start small and at a 1x cap.
-
-\medskip
-\textbf{Limits.} QQQ in the asset list is hindsight (SPY + TLT alone gives the same Sharpe); the design itself was built while studying 2007--2026; V7 is weakest in slow bear markets (2001, 2022), where the brake rarely switches on; Sharpe lead over the S\&P after 2020 not yet significant; a 1987-style overnight crash at peak exposure (2x) would cost roughly 30\%. Rejected after testing: more assets, other timing signals (VIX, credit, trend), intraday trading and stops, whole-portfolio stop rules. Code and live dashboard: \url{https://github.com/pascalburki/regime-strategy-paper-trading}.
+\textbf{Limits.} QQQ in the asset list is hindsight (SPY + TLT alone gives the same Sharpe); the design itself was built while studying 2007--2026; V7.2 is weakest in slow bear markets (2001, 2022), where the brake rarely switches on; Sharpe lead over the S\&P after 2020 not yet significant; a 1987-style overnight crash at peak exposure (2x) would cost roughly 30\%. Rejected after testing: more assets, other timing signals (VIX, credit, trend), intraday trading and stops, whole-portfolio stop rules. Code: \url{https://github.com/pascalburki/regime-strategy-paper-trading}.
 
 \bigskip{\footnotesize\textit{I chose the project, the research questions and what to test, followed every analysis, and made the decisions about the strategy. AI (Claude) helped with the code and the write-up. Learning project, not investment advice.}}
 \end{document}

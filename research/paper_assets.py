@@ -98,14 +98,14 @@ def main():
     res = eng(W_ens, cfg)
     r = res.returns
     idx = r.index
-    wf = eng(vt.build_targets(cfg, market, hmm), cfg)  # old V7: one fixed setting, chosen with hindsight
+    wf = eng(vt.build_targets(cfg, market, hmm), cfg)  # V7-F: one fixed setting, chosen with hindsight
     rw = wf.returns.reindex(idx).fillna(0.0)
     res6 = run(cfg.but(target_vol=0.06))
     r6 = res6.returns
     spx = market.ret["SPY"].reindex(idx)
     H = res.holdings.reindex(idx)
     expo = H.drop(columns="CASH").sum(axis=1)
-    series = {"V7 (ensemble)": r, "Old V7 (fixed settings)": rw, "V7 at 6\\% target": r6, "S\\&P 500 (SPY)": spx}
+    series = {"V7.2 (ensemble)": r, "V7.1 (fixed settings)": rw, "V7.2 at 6\\% target": r6, "S\\&P 500 (SPY)": spx}
     macros = {}
 
     # ---- summary table
@@ -123,7 +123,7 @@ def main():
     # ---- total return and return per GMV (gross market value = sum of |positions|, start of day, as a multiple of NAV)
     def gmv(result):
         return result.holdings.drop(columns="CASH").abs().sum(axis=1).shift(1).reindex(idx).fillna(0.0)
-    gmvs = {"V7 (ensemble)": gmv(res), "Old V7 (fixed settings)": gmv(wf), "V7 at 6\\% target": gmv(res6), "S\\&P 500 (SPY)": pd.Series(1.0, index=idx)}
+    gmvs = {"V7.2 (ensemble)": gmv(res), "V7.1 (fixed settings)": gmv(wf), "V7.2 at 6\\% target": gmv(res6), "S\\&P 500 (SPY)": pd.Series(1.0, index=idx)}
     lines = []
     for name, x in series.items():
         g = gmvs[name]
@@ -133,7 +133,7 @@ def main():
         pnl = 100000 * ((1 + x).prod() - 1)
         lines.append(f"{name} & " + " & ".join(pct(t, 0) for t in tots) + f" & {num(g.mean())}x & \\${g.mean() * 100:,.0f}k & "
                      f"{pct(x.mean() * 252 / g.mean())} & {pct(x.mean() * 252)} & {pct(pnl / gmv_usd, 0)} \\\\")
-        if name == "V7 (ensemble)":
+        if name == "V7.2 (ensemble)":
             macros |= {"vTot": pct(tots[0], 0), "vRetGMV": pct(x.mean() * 252 / g.mean())}
         if name.startswith("S"):
             macros |= {"sTot": pct(tots[0], 0)}
@@ -161,7 +161,7 @@ def main():
         z = (sr - s2) / np.sqrt((2 - 2 * rho + 0.5 * (sr ** 2 + s2 ** 2 - 2 * sr * s2 * rho ** 2)) / n)
         return t, p, sr / se, (sr - 1.96 * se) * np.sqrt(252), (sr + 1.96 * se) * np.sqrt(252), z, 1 - sps.norm.cdf(z)
     lines = []
-    for name, x in [("V7", r), ("Old V7 (fixed settings)", rw)]:
+    for name, x in [("V7.2", r), ("V7.1 (fixed settings)", rw)]:
         for pn, per in PERIODS:
             t, p, zs, lo, hi, z, pz = tests(analytics.window(x, per), analytics.window(spx, per))
             lines.append(f"{name}, {pn} & {num(t)} & {p:.4f} & {num(zs)} & {num(lo)} to {num(hi)} & {num(z)} & {pz:.3f} \\\\")
@@ -191,7 +191,7 @@ def main():
         mc[k] = {"med": np.median(c[:, -1]), "p5": np.percentile(c[:, -1], 5), "p95": np.percentile(c[:, -1], 95), "loss": (c[:, -1] < 100000).mean(),
                  "dd": np.median(dd), "dd20": (dd < -0.20).mean(), "dd1": np.percentile(dd, 1)}
     lines = [f"{k} & \\${v['med'] / 1000:,.0f}k & \\${v['p5'] / 1000:,.0f}k & \\${v['p95'] / 1000:,.0f}k & {pct(v['loss'])} & {pct(v['dd'])} & {pct(v['dd20'], 0)} & {pct(v['dd1'])} \\\\"
-             for k, v in [("V7", mc["V7"]), ("S\\&P 500", mc["SPX"])]]
+             for k, v in [("V7.2", mc["V7"]), ("S\\&P 500", mc["SPX"])]]
     with open(os.path.join(OUT, "tab_mc.tex"), "w") as f:
         f.write("\n".join(lines))
     y1 = (1 + r).rolling(252).apply(np.prod, raw=True).dropna() - 1
@@ -201,10 +201,10 @@ def main():
 
     # ---- figure 1: equity + drawdown
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(6.6, 4.6), sharex=True, gridspec_kw={"height_ratios": [2.2, 1], "hspace": 0.28})
-    for name, x, col, ls in [("V7 (ensemble)", r, GREEN, "-"), ("Old V7 (fixed settings)", rw, ORANGE, "--"), ("V7 at 6% target", r6, BLUE, "-"), ("S&P 500", spx, GREY, "-")]:
+    for name, x, col, ls in [("V7.2 (ensemble)", r, GREEN, "-"), ("V7.1 (fixed settings)", rw, ORANGE, "--"), ("V7.2 at 6% target", r6, BLUE, "-"), ("S&P 500", spx, GREY, "-")]:
         c = 100000 * (1 + x).cumprod()
-        a1.plot(c.index, c, color=col, ls=ls, lw=1.3 if name.startswith("V7 (") else 1.0, label=f"{name} (${c.iloc[-1] / 1000:,.0f}k)".replace("$", r"\$"))
-        if name in ("V7 (ensemble)", "S&P 500"):
+        a1.plot(c.index, c, color=col, ls=ls, lw=1.3 if name.startswith("V7.2 (") else 1.0, label=f"{name} (${c.iloc[-1] / 1000:,.0f}k)".replace("$", r"\$"))
+        if name in ("V7.2 (ensemble)", "S&P 500"):
             a2.plot(c.index, c / c.cummax() - 1, color=col, lw=0.8, label=name)
     a1.set_yscale("log")
     a1.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v / 1000:,.0f}k".replace("$", r"\$")))
@@ -243,7 +243,7 @@ def main():
     ys = (1 + spx).groupby(idx.year).prod() - 1
     fig, ax = plt.subplots(figsize=(6.6, 2.4))
     xx = np.arange(len(yv))
-    ax.bar(xx - 0.2, yv, 0.4, color=GREEN, label="V7")
+    ax.bar(xx - 0.2, yv, 0.4, color=GREEN, label="V7.2")
     ax.bar(xx + 0.2, ys, 0.4, color="#c9ccd1", label="S&P 500")
     ax.axhline(0, color=INK, lw=0.6)
     ax.set_xticks(xx, [str(y)[2:] for y in yv.index])
@@ -262,12 +262,12 @@ def main():
         ax.fill_between(t, p25, p75, color=col, alpha=0.3, lw=0)
         ax.plot(t, p50, color=INK, lw=1.2)
         ax.axhline(100000, color=INK, lw=0.5)
-        ax.set_title(("V7" if k == "V7" else "S&P 500") + f": median \\${p50[-1] / 1000:,.0f}k", loc="left")
+        ax.set_title(("V7.2" if k == "V7" else "S&P 500") + f": median \\${p50[-1] / 1000:,.0f}k", loc="left")
         ax.set_xlabel("years")
     axes[0].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v / 1000:,.0f}k".replace("$", r"\$")))
     save(fig, "fig_mc.pdf")
 
-    # ---- figure 5: the 216 ensemble members vs the ensemble and old V7
+    # ---- figure 5: the 216 ensemble members vs the ensemble and V7-F
     mem, mem_r = [], []
     for mcfg in members:
         x = eng(vt.build_targets(mcfg, market, hmms[vt._hmm_key(mcfg.hmm_params)]), mcfg).returns
@@ -278,13 +278,13 @@ def main():
     se, so = stats(r), stats(rw)
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(6.6, 2.5))
     a1.hist(mem[:, 0], bins=24, color="#c9ccd1")
-    a1.axvline(se["Sharpe"], color=GREEN, lw=1.6, label=f"ensemble {se['Sharpe']:.2f}")
-    a1.axvline(so["Sharpe"], color=ORANGE, lw=1.2, ls="--", label=f"old V7 {so['Sharpe']:.2f}")
+    a1.axvline(se["Sharpe"], color=GREEN, lw=1.6, label=f"V7.2 {se['Sharpe']:.2f}")
+    a1.axvline(so["Sharpe"], color=ORANGE, lw=1.2, ls="--", label=f"V7.1 {so['Sharpe']:.2f}")
     a1.set_title("Sharpe of the 216 settings", loc="left")
     a1.legend(frameon=False, fontsize=7)
     a2.hist(mem[:, 1], bins=24, color="#c9ccd1")
-    a2.axvline(se["MaxDD"], color=GREEN, lw=1.6, label=f"ensemble {se['MaxDD']:.1%}")
-    a2.axvline(so["MaxDD"], color=ORANGE, lw=1.2, ls="--", label=f"old V7 {so['MaxDD']:.1%}")
+    a2.axvline(se["MaxDD"], color=GREEN, lw=1.6, label=f"V7.2 {se['MaxDD']:.1%}")
+    a2.axvline(so["MaxDD"], color=ORANGE, lw=1.2, ls="--", label=f"V7.1 {so['MaxDD']:.1%}")
     a2.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
     a2.set_title("Max drawdown of the 216 settings", loc="left")
     a2.legend(frameon=False, fontsize=7)
@@ -310,7 +310,7 @@ def main():
     r8, rw8, spx8 = r.loc[O8:], rw.loc[O8:], spx.loc[O8:]
     P8 = [("2008--now", (O8, None)), ("2008--2019", (O8, "2019-12-31")), ("2020--now", ("2020-01-01", None))]
     lines = []
-    for name, x in (("\\textbf{Walk-forward path}", rwf), ("Old V7 (hindsight)", rw8), ("Ensemble (traded)", r8), ("S\\&P 500 (SPY)", spx8)):
+    for name, x in (("\\textbf{Walk-forward path}", rwf), ("V7.1 (hindsight)", rw8), ("V7.2 (ensemble, traded)", r8), ("S\\&P 500 (SPY)", spx8)):
         cells = []
         for _, per in P8:
             s_ = stats(analytics.window(x, per))
@@ -339,7 +339,7 @@ def main():
     with open(os.path.join(OUT, "tab_wf_settings.tex"), "w") as f:
         f.write("\n".join(lines))
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(6.6, 4.4), sharex=True, gridspec_kw={"height_ratios": [2.2, 1], "hspace": 0.28})
-    for name, x, col, ls, lw in (("Walk-forward path", rwf, ORANGE, "-", 1.5), ("Old V7 (hindsight)", rw8, BLUE, "--", 0.9), ("S&P 500", spx8, GREY, "-", 0.9)):
+    for name, x, col, ls, lw in (("Walk-forward path", rwf, ORANGE, "-", 1.5), ("V7.1 (hindsight)", rw8, BLUE, "--", 0.9), ("S&P 500", spx8, GREY, "-", 0.9)):
         g = 100000 * (1 + x).cumprod()
         a1.plot(g.index, g, color=col, ls=ls, lw=lw, label=f"{name} (${g.iloc[-1] / 1000:,.0f}k)".replace("$", r"\$"))
         a2.plot(g.index, g / g.cummax() - 1, color=col, ls=ls, lw=lw * 0.8)
@@ -388,7 +388,7 @@ def main():
 
     # ---- figure 6: rolling 12-month return
     fig, ax = plt.subplots(figsize=(6.6, 2.3))
-    ax.plot(y1.index, y1, color=GREEN, lw=0.9, label="V7")
+    ax.plot(y1.index, y1, color=GREEN, lw=0.9, label="V7.2")
     ax.plot(y1s.index, y1s, color=GREY, lw=0.8, label="S&P 500")
     ax.axhline(0, color=INK, lw=0.6)
     ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
@@ -413,7 +413,7 @@ def main():
     ax.set_xticks(range(12), ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
     ax.set_yticks(range(len(grid)), [f"{y}  ({yr.loc[y] * 100:+.1f}%)" for y in grid.index], fontsize=7)
     ax.grid(False)
-    ax.set_title("V7 monthly returns, % (year total in brackets)", loc="left")
+    ax.set_title("V7.2 monthly returns, % (year total in brackets)", loc="left")
     save(fig, "fig_monthly.pdf")
 
     # ---- figure 8: monthly scatter vs S&P 500 and monthly return distribution
@@ -430,14 +430,14 @@ def main():
     a1.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
     a1.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
     a1.set_xlabel("S&P 500 monthly return")
-    a1.set_ylabel("V7 monthly return")
+    a1.set_ylabel("V7.2 monthly return")
     a1.set_title(f"Monthly returns: slope {b:.2f} (dashed = 1)", loc="left")
     bins = np.linspace(-0.18, 0.14, 33)
     a2.hist(ms, bins=bins, color="#c9ccd1", label="S&P 500")
-    a2.hist(mv, bins=bins, color=GREEN, alpha=0.75, label="V7")
+    a2.hist(mv, bins=bins, color=GREEN, alpha=0.75, label="V7.2")
     a2.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
     a2.legend(frameon=False)
-    a2.set_title(f"Monthly returns: worst V7 {mv.min():.1%}, S&P {ms.min():.1%}".replace("%", "%"), loc="left")
+    a2.set_title(f"Monthly returns: worst V7.2 {mv.min():.1%}, S&P {ms.min():.1%}".replace("%", "%"), loc="left")
     fig.tight_layout()
     save(fig, "fig_scatter.pdf")
     macros |= {"mUp": pct((mv > 0).mean(), 0), "msUp": pct((ms > 0).mean(), 0)}
@@ -445,11 +445,11 @@ def main():
     # ---- figure 9: rolling 3-year Sharpe
     rs = lambda x: x.rolling(756).mean() / x.rolling(756).std() * np.sqrt(252)
     fig, ax = plt.subplots(figsize=(6.6, 2.2))
-    ax.plot(idx, rs(r), color=GREEN, lw=1, label="V7")
+    ax.plot(idx, rs(r), color=GREEN, lw=1, label="V7.2")
     ax.plot(idx, rs(spx), color=GREY, lw=0.9, label="S&P 500")
     ax.axhline(0, color=INK, lw=0.5)
     ax.legend(frameon=False, loc="upper left", ncol=2)
-    ax.set_title(f"Rolling 3-year Sharpe ratio (V7 ahead {(rs(r) > rs(spx)).loc[rs(r).notna()].mean():.0%} of the time)", loc="left")
+    ax.set_title(f"Rolling 3-year Sharpe ratio (V7.2 ahead {(rs(r) > rs(spx)).loc[rs(r).notna()].mean():.0%} of the time)", loc="left")
     ax.xaxis.set_major_locator(mdates.YearLocator(3))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     save(fig, "fig_rolling_sharpe.pdf")
@@ -473,7 +473,7 @@ def main():
 
     # ---- table: alpha / beta
     lines = []
-    for name, x in [("V7", r), ("Old V7 (fixed settings)", rw), ("V7 at 6\\% target", r6)]:
+    for name, x in [("V7.2", r), ("V7.1 (fixed settings)", rw), ("V7.2 at 6\\% target", r6)]:
         ab = analytics.alpha_beta(analytics.window(x, PERIODS[0][1]), market.ret["SPY"], market.cash * 0)
         lines.append(f"{name} & {pct(ab['alpha/yr'])} & {num(ab['alpha t'])} & {num(ab['beta'])} & {num(ab['corr'])} & {pct(ab['up capture'], 0)} & {pct(ab['down capture'], 0)} \\\\")
     with open(os.path.join(OUT, "tab_alpha.tex"), "w") as f:
@@ -546,8 +546,8 @@ def main():
     f1 = hac(r.loc[:"2016"], R5.loc[:"2016"], 5)
     b1 = f1.params[list(cfg.assets)]
     copy_out = (R5.loc["2017":] @ b1) * r.loc[:"2016"].std() / (R5.loc[:"2016"] @ b1).std()
-    lines += [trow("V7, 2007--now", r), trow("Best fixed-weight copy, 2007--now (in-sample)", copy_in), "\\midrule",
-              trow("V7, 2017--now", r.loc["2017":]), trow("Copy fitted on 2007--16, held 2017--now", copy_out)]
+    lines += [trow("V7.2, 2007--now", r), trow("Best fixed-weight copy, 2007--now (in-sample)", copy_in), "\\midrule",
+              trow("V7.2, 2017--now", r.loc["2017":]), trow("Copy fitted on 2007--16, held 2017--now", copy_out)]
     with open(os.path.join(OUT, "tab_timing.tex"), "w") as f:
         f.write("\n".join(lines))
     mvv = (1 + r).resample("M").prod() - 1

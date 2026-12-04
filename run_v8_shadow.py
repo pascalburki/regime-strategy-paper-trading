@@ -27,11 +27,11 @@ VARIANTS = {
     "V8 UUP 2x": shadow.Config(assets=WITH_UUP),
     "V8 UUP 2x, dollar 6m trend": shadow.Config(assets=WITH_UUP, trend_flat=("UUP",), trend_lookback=126),
     "V8 UUP switch-in for TLT": shadow.Config(assets=WITH_UUP, bond_alt="UUP"),
-    "V7-F (fixed settings, 2x)": shadow.Config(),
-    "V7-F 1x": shadow.Config(max_exposure=1.0),
-    "V7 ensemble 1x": vt.Config(max_exposure=1.0),
+    "V7.1 (fixed settings, 2x)": shadow.Config(),
+    "V7.1 1x": shadow.Config(max_exposure=1.0),
+    "V7.2 1x": vt.Config(max_exposure=1.0),
 }
-ENSEMBLE = {"V7 ensemble 1x"}  # these variants trade the average of V7's 216 ensemble settings
+ENSEMBLE = {"V7.2 1x"}  # these variants trade the average of V7's 216 ensemble settings
 ALL = ["SPY", "QQQ", "GLD", "TLT", "XOM", "UUP"]
 
 
@@ -92,7 +92,7 @@ def rebuild_nav(market, hmm):
     members = vt.ensemble_members(v7cfg)
     W7 = vt.build_targets_ensemble(members, market, vt.load_ensemble_hmms(members, refresh=False)).reindex(idx)
     r7 = engine.run(W7, market, "next_open", v7cfg.band_pct / len(v7cfg.assets), v7cfg.cost_bps).returns
-    out["V7 live version (ensemble backtest, same days)"] = 100000 * (1 + r7).cumprod()
+    out["V7.2 live version (backtest, same days)"] = 100000 * (1 + r7).cumprod()
     out["SPY"] = 100000 * (1 + market.ret["SPY"].reindex(r7.index)).cumprod()
     nav = pd.DataFrame(out).round(2)
     nav.index.name = "date"
