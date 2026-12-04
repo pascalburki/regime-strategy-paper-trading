@@ -1,0 +1,231 @@
+{
+ "rule": "each January Y: highest Sharpe (rf = 0) island over 2004-01-02..Y-1 across GRID; trade those settings during Y",
+ "grid": {
+  "vol_lookback": [
+   20,
+   63
+  ],
+  "weight_lookback": [
+   63,
+   126
+  ],
+  "brake_on": [
+   0.3,
+   0.5,
+   0.7
+  ],
+  "brake_off": [
+   0.02,
+   0.04,
+   0.1
+  ],
+  "bond_enter": [
+   "off",
+   0.0,
+   -0.25,
+   -0.5
+  ],
+  "xom_cap": [
+   0.0,
+   0.05,
+   0.1
+  ],
+  "hmm_vol_window": [
+   10,
+   20,
+   40
+  ]
+ },
+ "years": {
+  "2008": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.5,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.1,
+   "hmm_vol_window": 20,
+   "trained_on": "2004-01-02 to 2007-12-31"
+  },
+  "2009": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.5,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.1,
+   "hmm_vol_window": 10,
+   "trained_on": "2004-01-02 to 2008-12-31"
+  },
+  "2010": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.05,
+   "hmm_vol_window": 20,
+   "trained_on": "2004-01-02 to 2009-12-31"
+  },
+  "2011": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.5,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 20,
+   "trained_on": "2004-01-02 to 2010-12-31"
+  },
+  "2012": {
+   "vol_lookback": 63,
+   "weight_lookback": 63,
+   "brake_on": 0.5,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 20,
+   "trained_on": "2004-01-02 to 2011-12-31"
+  },
+  "2013": {
+   "vol_lookback": 63,
+   "weight_lookback": 63,
+   "brake_on": 0.5,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 20,
+   "trained_on": "2004-01-02 to 2012-12-31"
+  },
+  "2014": {
+   "vol_lookback": 63,
+   "weight_lookback": 63,
+   "brake_on": 0.5,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 20,
+   "trained_on": "2004-01-02 to 2013-12-31"
+  },
+  "2015": {
+   "vol_lookback": 63,
+   "weight_lookback": 63,
+   "brake_on": 0.5,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 20,
+   "trained_on": "2004-01-02 to 2014-12-31"
+  },
+  "2016": {
+   "vol_lookback": 63,
+   "weight_lookback": 63,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2015-12-31"
+  },
+  "2017": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2016-12-31"
+  },
+  "2018": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": "off",
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2017-12-31"
+  },
+  "2019": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2018-12-31"
+  },
+  "2020": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2019-12-31"
+  },
+  "2021": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2020-12-31"
+  },
+  "2022": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2021-12-31"
+  },
+  "2023": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.05,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2022-12-31"
+  },
+  "2024": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2023-12-31"
+  },
+  "2025": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2024-12-31"
+  },
+  "2026": {
+   "vol_lookback": 63,
+   "weight_lookback": 126,
+   "brake_on": 0.3,
+   "brake_off": 0.04,
+   "bond_enter": -0.25,
+   "xom_cap": 0.0,
+   "hmm_vol_window": 40,
+   "trained_on": "2004-01-02 to 2025-12-31"
+  }
+ }
+}

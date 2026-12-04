@@ -1,0 +1,304 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{20pt plus 4pt minus 2pt}{8pt}
+\titlespacing*{\subsection}{0pt}{12pt plus 3pt minus 2pt}{5pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\setlist{itemsep=1pt,topsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\intextsep}{12pt plus 3pt minus 2pt}
+\raggedbottom
+\newcommand{\how}[1]{\par\textbf{How it worked.} #1\par}
+\newcommand{\what}[1]{\par\textbf{What it checked.} #1\par}
+\newcommand{\find}[1]{\par\textbf{Finding.} #1\par}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{5cm}
+{\Huge\bfseries V7 Validation Report\par}
+\vspace{0.6cm}
+{\Large Is the backtest real, or fitted to history?\par}
+\vspace{2.2cm}
+{\Large Pascal Burki\par}
+\vspace{0.4cm}
+{\large Prism Technologies SA \textbullet\ Internship 2026\par}
+\vspace{0.3cm}
+{\large December 2026\par}
+\vfill
+\begin{tabular}{rl}
+Strategy & V7: SPY, QQQ, GLD, TLT, XOM; 9\% vol target (max 2x); HMM stress brake \\
+Tests & walk-forward (yearly, monthly), holdout 2000--06, asset-list tests, ensemble, extensions \\
+Conventions & trades at the next open, 5 bps costs, borrowing at T-bill + 2.25\%, Sharpe at rf = 0 \\
+Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
+\end{tabular}
+\vspace{1.5cm}
+\end{titlepage}
+
+\section{Summary}
+V7's settings were chosen while looking at 2007--2026, including the 2008 crash it handled so well. Seven tests asked whether its results survive when every choice is made from past data only, on years never studied, and with other asset lists.
+
+\begin{table}[H]\centering\footnotesize
+\caption{The answer in one table (Sharpe at rf = 0).}
+\begin{tabular}{lrrrr}
+\toprule
+ & CAGR & Sharpe & Max drawdown & Calmar \\
+\midrule
+\multicolumn{5}{l}{\textit{2008--now}} \\
+Old V7 (settings chosen with hindsight) & 12.1\% & 1.14 & $-$13.0\% & 0.93 \\
+Yearly walk-forward (re-chosen each January, past data only) & 10.8\% & 1.04 & $-$17.4\% & 0.62 \\
+\textbf{V7 ensemble (216 settings averaged; nothing chosen)} & \textbf{11.0\%} & \textbf{1.06} & \textbf{$-$14.6\%} & \textbf{0.75} \\
+S\&P 500 & 10.9\% & 0.62 & $-$51.9\% & 0.21 \\
+\midrule
+\multicolumn{5}{l}{\textit{December 2000--2006 (never used in the research)}} \\
+Old V7 & 8.0\% & 0.82 & $-$23.5\% & 0.34 \\
+\textbf{V7 ensemble} & \textbf{8.3\%} & \textbf{0.88} & \textbf{$-$17.7\%} & \textbf{0.47} \\
+S\&P 500 & 2.9\% & 0.25 & $-$42.1\% & 0.07 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item \textbf{The 2008 result is real.} With settings chosen from 2004--2007 only, V7 lost 7.1\% in 2008 (S\&P $-$37\%).
+\item \textbf{Hindsight was worth about 0.1 Sharpe and 2--4 points of drawdown.} The honest estimate is Sharpe about 1.0--1.06 and a maximum drawdown of about $-$15\% to $-$18\% (up to about $-$25\% in rare paths).
+\item \textbf{Hindsight settings:} the bond rule ($-$0.25) and the XOM cap (5\%). \textbf{Not hindsight:} the 63-day vol window and the 4\% brake exit. \textbf{Asset list:} QQQ is hindsight, but SPY + TLT alone matches V7's Sharpe.
+\item \textbf{Averaging every sensible setting beats picking one}, on Sharpe and drawdown, in-sample and out-of-sample. V7 now trades this ensemble.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_growth.pdf}
+\caption{V7 ensemble, old V7 and the S\&P 500 from December 2000. Shaded: 2000--2006, data none of the research ever used (gold futures before GLD, long-bond returns from the 30-year yield before TLT).}
+\end{figure}
+
+\section{Test 1: yearly walk-forward, out of sample from 2008}
+\what{Whether V7's settings, and its 2008 crash result, depend on hindsight. 2008 must never be both training data and a result.}
+\how{Daily data from January 2004 (gold futures before GLD). Each January from 2008 to 2026, all 1,296 combinations of seven settings were scored on 2004 up to the previous year only, by Sharpe averaged with their one-step neighbours (so a lucky lone setting cannot win); the winner was traded for that year. Settings: vol window 20/63 days; weight window 63/126; brake on 30/50/70\%; brake off 2/4/10\%; bond rule off/0/$-$0.25/$-$0.5; XOM cap 0/5/10\%; HMM volatility window 10/20/40 days. The HMM itself is refit monthly on past data only.}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Results 2008--now.}
+\begin{tabular}{lrrrrr}
+\toprule
+ & CAGR & Sharpe & Max DD & Calmar & \$100k became \\
+\midrule
+Walk-forward (no hindsight) & 10.8\% & 1.04 & $-$17.4\% & 0.62 & \$695k \\
+Old V7 (hindsight) & 12.1\% & 1.14 & $-$13.0\% & 0.93 & \$862k \\
+S\&P 500 & 10.9\% & 0.62 & $-$51.9\% & 0.21 & \$711k \\
+\bottomrule
+\end{tabular}
+\end{table}
+Walk-forward vs S\&P: Sharpe +0.41, ahead in 98\% of block-bootstrap paths. By year: 2008 $-$7.1\%, 2009 +3.7\%, 2010 +18.1\%, 2011 +7.6\%, 2012 +11.6\%, 2013 +4.1\%, 2014 +19.8\%, 2015 $-$4.8\%, 2016 +10.9\%, 2017 +31.5\%, 2018 $-$3.9\%, 2019 +36.5\%, 2020 +21.5\%, 2021 +10.1\%, 2022 $-$12.1\%, 2023 +24.4\%, 2024 +23.7\%, 2025 +22.3\%, 2026 +1.3\%.
+
+\begin{table}[H]\centering\footnotesize
+\caption{Settings chosen each January from past data only (V7's original: 63 / 63 / 50\% / 4\% / $-$0.25 / 5\% / 20d).}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccc}
+\toprule
+Years & Vol & Weights & Brake on & Brake off & Bond rule & XOM & HMM \\
+\midrule
+2008 & 63 & 126 & 50\% & 4\% & off & 10\% & 20 \\
+2009 & 63 & 126 & 50\% & 4\% & off & 10\% & 10 \\
+2010 & 63 & 126 & 30\% & 4\% & off & 5\% & 20 \\
+2011 & 63 & 126 & 50\% & 4\% & off & 0\% & 20 \\
+2012--2015 & 63 & 63 & 50\% & 4\% & off & 0\% & 20 \\
+2016 & 63 & 63 & 30\% & 4\% & off & 0\% & 40 \\
+2017--2018 & 63 & 126 & 30\% & 4\% & off & 0\% & 40 \\
+2019--2022, 2024--2026 & 63 & 126 & 30\% & 4\% & $-$0.25 & 0\% & 40 \\
+2023 & 63 & 126 & 30\% & 4\% & $-$0.25 & 5\% & 40 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\caption{What a 2007 investor could see: each value's average Sharpe over all other settings, 2004--2007 data only.}
+\begin{tabular}{ll}
+\toprule
+Setting & Values (V7's original in bold) \\
+\midrule
+Vol window & 20: 1.01, \textbf{63: 1.10} \\
+Weight window & \textbf{63: 1.04}, 126: 1.07 \\
+Brake on / off & all values 1.05 \\
+Bond rule & off: 1.23, 0: 0.86, \textbf{$-$0.25: 1.09}, $-$0.5: 1.04 \\
+XOM cap & 0\%: 1.00, \textbf{5\%: 1.06}, 10\%: 1.11 \\
+HMM window & 10: 1.05, \textbf{20: 1.06}, 40: 1.05 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\caption{The vol target (a risk dial, not fitted), walk-forward 2008--now. Picked by past Calmar it was 6\% in every year: lower targets always score better on ratios at rf = 0 (Section 9).}
+\begin{tabular}{lrrrrrr}
+\toprule
+Target & 6\% & 7\% & 8\% & 9\% & 10\% & 12\% \\
+\midrule
+CAGR & 7.8\% & 8.9\% & 9.9\% & 10.8\% & 11.5\% & 12.6\% \\
+Sharpe & 1.11 & 1.08 & 1.06 & 1.04 & 1.00 & 0.94 \\
+Max drawdown & $-$11.7\% & $-$13.6\% & $-$15.4\% & $-$17.4\% & $-$19.4\% & $-$23.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+\find{The crash protection survives without hindsight. Two settings were hindsight: the bond rule (past data preferred no rule until 2018) and the XOM cap (past data mostly preferred no XOM).}
+
+\section{Test 2: monthly re-fit from 2001}
+\what{The same question on a longer, harder history that includes the dot-com crash, re-fitting every month.}
+\how{Daily data from August 2000; gold futures before GLD, long-bond returns rebuilt from the 30-year Treasury yield before TLT (daily correlation with real TLT 0.96), T-bills for cash; HMMs refit monthly from 2000. At the start of every month from January 2002 (300 re-fits), the same 1,296 combinations were scored on December 2000 up to the previous month and the winner traded that month.}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Results 2002--now and by period.}
+\begin{tabular}{lrrrr}
+\toprule
+ & CAGR & Sharpe & Max DD & Calmar \\
+\midrule
+Monthly re-fit, 2002--now & 11.1\% & 1.08 & $-$17.4\% & 0.64 \\
+Old V7, 2002--now & 12.4\% & 1.18 & $-$13.0\% & 0.96 \\
+S\&P 500, 2002--now & 9.8\% & 0.59 & $-$55.2\% & 0.18 \\
+\midrule
+Re-fit 2002--06 (before the research data) & 11.3\% & 1.20 & $-$11.2\% & \\
+Re-fit 2007--09 (incl. 2008) & 4.4\% & 0.50 & $-$14.9\% & \\
+Re-fit 2010--now & 12.3\% & 1.15 & $-$17.4\% & \\
+\bottomrule
+\end{tabular}
+\end{table}
+Share of months each value was chosen: vol window 63: 100\%; weights 63: 67\%, 126: 33\%; brake on 50\%: 59\%, 30\%: 41\%; brake off 4\%: 78\%, 10\%: 22\%; bond rule off: 76\%, $-$0.25: 24\% (only from 2022); XOM 0\%: 77\%, 10\%: 14\%, 5\%: 8\%; HMM 40d: 47\%, 20d: 30\%, 10d: 23\%. Settings changed about 1.5 times a year. Vol target picked by past Calmar: 6\% in 99\% of months.
+\find{Same verdict as Test 1 on a different period and frequency. Without the bond rule the 2002--06 years were strong, because TLT was held through the slow bear market.}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_scorecard.pdf}
+\caption{Hindsight scorecard: share of years (Test 1) and months (Test 2) in which a past-data-only process chose V7's original value. Near 100\% = not hindsight.}
+\end{figure}
+
+\section{Test 3: holdout before all research data, December 2000--2006}
+\what{Whether the design works on years nobody looked at, including a slow bear market.}
+\how{V7 exactly as it was (all original settings) on December 2000--2006, with the proxies of Test 2. Every daily decision uses data up to that day only.}
+\begin{table}[H]\centering\footnotesize
+\caption{Holdout results.}
+\begin{tabular}{lrrrr}
+\toprule
+ & CAGR & Sharpe & Max DD & Calmar \\
+\midrule
+Old V7 & 8.0\% & 0.82 & $-$23.5\% & 0.34 \\
+60/40 SPY / long bonds & 5.2\% & 0.54 & $-$23.2\% & 0.22 \\
+S\&P 500 & 2.9\% & 0.25 & $-$42.1\% & 0.07 \\
+\bottomrule
+\end{tabular}
+\end{table}
+By year (V7 / S\&P): 2001 $-$14.7\% / $-$11.8\%, 2002 +3.7\% / $-$21.6\%, 2003 +33.0\% / +28.2\%, 2004 +10.9\% / +10.7\%, 2005 +7.0\% / +4.8\%, 2006 +14.9\% / +15.8\%.
+\find{The design works on unseen data, but its worst drawdown ($-$23.5\%, Dec 2000--Jul 2002; S\&P $-$39\%, QQQ $-$67\%) came from a slow bear market: volatility stayed moderate (exposure 0.88x), the HMM saw little stress (brake on 9\% of days), and the $-$0.25 bond rule kept TLT out on 82\% of 2001's days although TLT rose 12\%. V7 is strongest against sudden crashes and weaker in slow declines.}
+
+\section{Test 4: the asset list}
+\what{Whether the results depend on picking assets with hindsight (QQQ, gold, Exxon).}
+\how{V7's rules and original settings on other asset lists, 2008--now; and the assets' 2001--06 record, which is what a 2007 investor could have seen.}
+\begin{table}[H]\centering\footnotesize
+\caption{V7's rules on different asset lists, 2008--now.}
+\begin{tabular}{lrrrr}
+\toprule
+Asset list & CAGR & Sharpe & Max DD & Beats S\&P Sharpe in \\
+\midrule
+V7: SPY, QQQ, GLD, TLT, XOM & 12.1\% & 1.14 & $-$13.0\% & 100\% of paths \\
+SPY + TLT only & 12.3\% & 1.14 & $-$14.8\% & 99\% \\
+V7 without QQQ & 11.1\% & 1.06 & $-$14.2\% & 97\% \\
+XLE energy ETF instead of XOM & 11.6\% & 1.12 & $-$13.7\% & \\
+No energy & 12.3\% & 1.14 & $-$14.8\% & \\
+SPY + 2007's past winners (EEM, VNQ, GLD, TLT) & 8.3\% & 0.81 & $-$16.2\% & 82\% \\
+2007's past winners only (EEM, VNQ, GLD, IEF, EFA) & 6.0\% & 0.61 & $-$19.3\% & 44\% \\
+All-weather list (SPY, EFA, TLT, GLD, DBC) & 7.1\% & 0.70 & $-$26.8\% & 63\% \\
+S\&P 500 & 10.9\% & 0.62 & $-$51.9\% & \\
+\bottomrule
+\end{tabular}
+\end{table}
+What a 2007 investor saw (Sharpe 2001--06): real estate 1.74, emerging markets 1.68, gold 0.95, 7--10y Treasuries 0.82, XOM 0.62, S\&P 0.27, QQQ 0.05.
+
+\textbf{Asset slots, 2009--now.} Each combination of a bond slot (TLT, IEF, TIP, UUP, none), metal slot (GLD, SLV, DBC, none) and energy slot (XOM, XLE, none), 60 lists in all, with SPY and QQQ: V7's list 13.2\% / 1.22 / $-$13.0\%; picked each January from past data 11.8\% / 1.12 / $-$15.0\%; all 60 averaged 11.0\% / 1.14 / $-$12.5\%.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_slots.pdf}
+\caption{TLT and gold are the best options in their slots, averaged over everything else; the energy slot hardly matters.}
+\end{figure}
+\find{QQQ is hindsight (the worst asset of 2001--06), but the method does not need it: SPY + TLT alone has V7's Sharpe. The list matters for how good the backtest looks; the edge comes from the method.}
+
+\section{The V7 ensemble}
+\what{Whether choosing settings is needed at all. Every pick-the-best test added noise; averaging removes both the noise and the hindsight.}
+\how{Every evening V7's target portfolio is computed under all 216 combinations of: weight window 63/126; brake on 30/50/70\%; bond rule off/0/$-$0.25/$-$0.5; XOM cap 0/5/10\%; HMM window 10/20/40 days (vol window 63 and brake off 4\% held fixed, since both walk-forwards chose them almost always; target 9\%, cap 2x). The average portfolio is traded once at the next open. Only the ranges were set; nothing is chosen from results.}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Ensemble results (CAGR / Sharpe / max drawdown).}
+\begin{tabular}{llll}
+\toprule
+Period & V7 ensemble & Old V7 & S\&P 500 \\
+\midrule
+Dec 2000--2006 (unseen) & 8.3\% / 0.88 / $-$17.7\% & 8.0\% / 0.82 / $-$23.5\% & 2.9\% / 0.25 / $-$42.1\% \\
+2008--now & 11.0\% / 1.06 / $-$14.6\% & 12.1\% / 1.14 / $-$13.0\% & 10.9\% / 0.62 / $-$51.9\% \\
+2010--now & 12.4\% / 1.17 / $-$14.5\% & 13.4\% / 1.23 / $-$13.0\% & 13.8\% / 0.84 / $-$33.7\% \\
+2020--now & 12.1\% / 1.08 / $-$14.3\% & 13.9\% / 1.20 / $-$12.2\% & 14.4\% / 0.77 / $-$33.7\% \\
+Whole period Dec 2000--now & 10.4\% / 1.03 / $-$17.7\% & 11.1\% / 1.07 / $-$23.5\% & 8.8\% / 0.54 / $-$55.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+Versus the S\&P, 2008--now: Sharpe +0.44 (95\% range +0.08 to +0.76), ahead in 99\% of bootstrap paths; alpha 6.8\% a year ($t$ = 3.76), beta 0.34. Largest drawdowns: 2001--02 $-$17.7\% (S\&P $-$39\%), 2008 $-$14.6\% ($-$41\%), 2018 $-$14.5\% ($-$16\%), 2022 $-$14.3\% ($-$21\%), 2020 $-$11.0\% ($-$29\%), 2026 $-$10.8\% ($-$9\%). Average holdings SPY 30\%, QQQ 23\%, GLD 29\%, TLT 21\%, XOM 5\%; exposure 1.08x; turnover 829\% a year (old V7 999\%). Ten-year Monte Carlo (5,000 paths): median \$291k, 1-in-100 drawdown $-$28.2\%, P(drawdown $<-$20\%) 13\% (S\&P: \$302k, $-$61.9\%, 96\%). Look-ahead audit (all 216 portfolios recomputed with later data removed, every HMM refit on data up to the date): identical.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_oos2008.pdf}
+\caption{Out of sample from 2008. The ensemble matches the yearly walk-forward's return with a smaller drawdown; the gap to old V7 is the value of hindsight.}
+\end{figure}
+\find{The ensemble is the most honest version of V7 and has the best drawdown profile of all hindsight-free versions. It replaces the fixed settings in live trading.}
+
+\section{Extensions}
+\subsection{The dollar (UUP) averaged into the ensemble}
+\how{Each ensemble setting with a bond rule was also run with UUP in TLT's slot while TLT is out; all averaged (the dollar index stands in for UUP before 2007).}
+\begin{table}[H]\centering\footnotesize
+\caption{Sharpe / max drawdown.}
+\begin{tabular}{llll}
+\toprule
+Period & No UUP & UUP in half the settings & UUP in all with a bond rule \\
+\midrule
+2008--now & 1.06 / $-$14.6\% & 1.10 / $-$14.4\% & 1.13 / $-$14.1\% \\
+Dec 2000--2006 & 0.88 / $-$17.7\% & 0.79 / $-$18.2\% & 0.63 / $-$19.1\% \\
+Whole period & 1.03 / $-$17.7\% & 1.03 / $-$18.2\% & 1.00 / $-$19.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+\find{UUP helps only in the dollar's strong years and hurts in its weak ones; over 26 years it adds nothing. It was hindsight and is not part of V7.}
+
+\subsection{Higher returns}
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{fig_dial.pdf}
+\caption{Each extra 1\% of vol target adds about 0.4--0.7\% a year and 1.5--1.8 points of drawdown. A 2.5--3x cap adds little (12\% target: 12.6--12.7\% a year).}
+\end{figure}
+A higher target in calm markets combined with a deeper cut under the brake (10--12\% calm, $\times$0.3--0.45 in stress) changed drawdowns by at most 0.1 point: V7's worst drawdowns happen while the brake is \emph{off} (2001, 2018, 2022, 2026). More return therefore costs proportionally more drawdown; the real levers are cheaper borrowing (another broker) and better protection in slow bear markets.
+
+\subsection{Why the Sharpe falls at higher targets}
+Leverage alone does not change the Sharpe. With returns measured against T-bills, no borrowing spread, no trading costs and no cap, the 6\%, 9\% and 12\% targets all have Sharpe 1.10 (2008--now). The fall seen in reports comes from: idle cash earning T-bill interest that counts as return at rf = 0 (6\% target: 1.22 at rf = 0 vs 1.03 against T-bills), the borrowing cost above 1x, trading costs, and the 2x cap.
+
+\section{What to expect, and what changed}
+\begin{table}[H]\centering\footnotesize
+\caption{Backtest with hindsight vs honest expectation.}
+\begin{tabular}{lll}
+\toprule
+ & Old V7 backtest & Honest expectation (V7 ensemble) \\
+\midrule
+Sharpe (rf = 0) & 1.14 & about 1.0--1.06 \\
+Max drawdown & $-$13\% & about $-$15\% to $-$18\%; $-$25\% to $-$28\% in rare paths \\
+Return & 12\% a year & about 10--11\% a year \\
+Versus the S\&P 500 & & similar return, about a third of the drawdown, clearly higher Sharpe \\
+\bottomrule
+\end{tabular}
+\end{table}
+\textbf{Live change.} V7 now trades the ensemble: each evening the 216 portfolios are computed and averaged (about two minutes), and the average is traded at the next open with the same safety checks as before.
+
+\textbf{Limits that remain.} The asset list (QQQ) and the design itself (vol targeting with an HMM brake) were chosen while studying 2007--2026; the 2000--06 holdout and the live paper record are the only fully independent tests of the design. Slow bear markets remain the main weakness.
+
+\vspace{6pt}{\footnotesize\textit{I chose the project, the research questions and what to test, followed every analysis, and made the decisions about the strategy. AI (Claude) helped with the code and the write-up. Learning project, not investment advice. Scripts: research/wf\_2008\_full.py, wf\_monthly\_2001.py, hindsight\_tests.py, v7\_ensemble.py, ensemble\_extensions.py, calm\_boost\_test.py, validation\_assets.py.}}
+\end{document}

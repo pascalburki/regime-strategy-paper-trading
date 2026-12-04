@@ -171,6 +171,16 @@ def compare_all(closes):
     st.caption(f"{first_year} is a partial year.")
 
 
+def share_label(v, on, off, fmt):
+    """Old log rows hold True/False; ensemble rows hold the share of the 216 settings."""
+    if str(v) in ("True", "False"):
+        return on if str(v) == "True" else off
+    try:
+        return fmt.format(float(v))
+    except (TypeError, ValueError):
+        return "–"
+
+
 def kpi(r):
     r = r.dropna()
     if len(r) < 2:
@@ -309,8 +319,8 @@ elif view == "V7 live":
         c[0].metric("Account value", f"${last['equity']:,.0f}")
         c[1].metric("Target exposure", f"{last['target_exposure']:.2f}x")
         c[2].metric("HMM P(stress)", f"{last['p_stress']:.0%}")
-        c[3].metric("Brake", "ON" if str(last["brake"]) == "True" else "off")
-        c[4].metric("TLT", "held" if str(last["tlt_held"]) == "True" else "excluded")
+        c[3].metric("Brake", share_label(last["brake"], "ON", "off", "on in {:.0%} of settings"))
+        c[4].metric("TLT", share_label(last["tlt_held"], "held", "excluded", "allowed in {:.0%} of settings"))
     trades = load_csv(LIVE_TRADES)
     events = []
     if trades is not None and len(trades):

@@ -26,7 +26,7 @@
 \makeatletter
 \newcommand{\tabfile}[1]{\@@input #1 }
 \makeatother
-\newcommand{\kpi}[2]{\begin{minipage}[t]{0.125\linewidth}\centering{\Large\textbf{#1}}\\[1pt]{\footnotesize #2}\end{minipage}}
+\newcommand{\kpi}[2]{\begin{minipage}[t]{0.118\linewidth}\centering{\Large\textbf{#1}}\\[1pt]{\footnotesize #2}\end{minipage}}
 
 \begin{document}
 \begin{titlepage}
@@ -52,26 +52,90 @@ Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
 \vspace{1.5cm}
 \end{titlepage}
 
-\section{Results}
+\section{The walk-forward path (no hindsight)}
+This is the one path V7 would have produced if it had been run since 2008 without hindsight: each January every setting was re-scored on data from 2004 up to the end of the previous year only, and the best was traded that year. 2008's settings never saw 2008.
+
 \noindent\rule{\linewidth}{0.4pt}\\[4pt]
-\kpi{\vCAGR}{CAGR (S\&P \sCAGR)}\hfill
-\kpi{\vSharpe}{Sharpe (S\&P \sSharpe)}\hfill
-\kpi{\vMaxDD}{Max drawdown (S\&P \sMaxDD)}\hfill
-\kpi{\vCalmar}{Calmar (S\&P 0.19)}\hfill
-\kpi{\vTot}{Total return (S\&P \sTot)}\hfill
-\kpi{\vNAV}{\$100k became (S\&P \sNAV)}\hfill
-\kpi{\wSharpe}{Walk-forward Sharpe}\par\vspace{2pt}
+\kpi{\wfCAGR}{CAGR (S\&P \spCAGR)}\hfill
+\kpi{\wfSharpe}{Sharpe (S\&P \spSharpe)}\hfill
+\kpi{\wfMaxDD}{Max drawdown (S\&P \spMaxDD)}\hfill
+\kpi{\wfCalmar}{Calmar (S\&P \spCalmar)}\hfill
+\kpi{\wfTot}{Total return (S\&P \spTot)}\hfill
+\kpi{\wfNAV}{\$100k became (S\&P \spNAV)}\hfill
+\kpi{\wfEight}{2008 (S\&P \spEight)}\par\vspace{2pt}
 \rule{\linewidth}{0.4pt}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Walk-forward path, 2 January 2008 to now (Sharpe at rf = 0). Volatility \wfVol\ (S\&P \spVol); alpha \wfAlpha\ a year ($t = \wfAlphaT$), beta \wfBeta; losing years: \wfDown; worst year \wfWorst.}
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{2008--now} & \multicolumn{3}{c}{2008--2019} & \multicolumn{3}{c}{2020--now} & & & \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+ & CAGR & Sharpe & MaxDD & CAGR & Sharpe & MaxDD & CAGR & Sharpe & MaxDD & Calmar & Vol & \$100k \\
+\midrule
+\tabfile{tab_wf.tex}
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_wf.pdf}
+\caption{The walk-forward path against old V7 (one setting chosen with hindsight) and the S\&P 500.}
+\end{figure}
+
+\begin{table}[H]\centering\footnotesize
+\caption{The settings the walk-forward chose each January (from 2004 to the year before only), and the year's return.}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrrr}
+\toprule
+Year & Vol window & Weight window & Brake on & Brake off & Bond rule & XOM cap & HMM window & Return & S\&P 500 \\
+\midrule
+\tabfile{tab_wf_settings.tex}
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{The ensemble: the range of possible outcomes}
+The walk-forward path is one draw. Running V7 under each of the \nMembers\ sensible settings (weight window 63/126 days; brake on 30/50/70\%; bond rule off, 0, $-0.25$, $-0.5$; XOM cap 0/5/10\%; HMM window 10/20/40 days) shows the whole range of outcomes the design produced since 2008, and how likely each is. The traded portfolio is their average.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_fan.pdf}
+\caption{\$100k from 2008 under each of the \nMembers\ settings: bands show where 50\% and 90\% of them ended up at each date.}
+\end{figure}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Distribution of outcomes across the \nMembers\ settings, 2008--now (Sharpe at rf = 0).}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr}
+\toprule
+ & CAGR & Sharpe & Max drawdown & Calmar & \$100k became \\
+\midrule
+\tabfile{tab_members.tex}
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\textbf{Probabilities across the \nMembers\ settings, 2008--now:} higher Sharpe than the S\&P \pBeatSh; higher return \pBeatRet; higher Calmar \pBeatCal; maximum drawdown worse than $-15\%$: \pDDfifteen, worse than $-20\%$: \pDDtwenty, worse than $-25\%$: \pDDtwentyfive. The walk-forward path's Sharpe is above \wfRankSh\ of the settings.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_stability.pdf}
+\caption{Each of the \nMembers\ settings on its own, full period (Sharpe \memSharpeLo\ to \memSharpeHi, max drawdown \memDDLo\ to \memDDHi). The traded average has a smaller drawdown than \ensBeatsDD\ of them. Look-ahead audit: all portfolios recomputed with all later data removed are identical.}
+\end{figure}
+
+\section{The traded portfolio}
+V7 trades the average of the \nMembers\ portfolios every evening; the rest of this paper describes that portfolio from 2007.
+
 
 \vspace{4pt}
 \begin{minipage}[t]{0.47\linewidth}
 \textbf{Rules} (decided at the close, traded at the next open)
 \begin{enumerate}
-\item SPY, QQQ, GLD, TLT, XOM weighted by $1/\sigma_{63}$, monthly; XOM $\le 5\%$.
-\item TLT only while $\rho_{63}(\text{TLT},\text{SPY}) < -0.25$.
+\item SPY, QQQ, GLD, TLT, XOM weighted by $1/\sigma$ (63 or 126 days), monthly; XOM capped at 0, 5 or 10\%.
+\item TLT always, or only while $\rho_{63}(\text{TLT},\text{SPY})$ is below 0, $-0.25$ or $-0.5$.
 \item Exposure $=\min(2,\ 9\% / \hat\sigma_{63})$; rest in T-bills.
-\item HMM brake: target halved while $P(\text{stress}) > 50\%$, until $< 4\%$.
+\item HMM brake (10-, 20- or 40-day HMM): target halved while $P(\text{stress})$ is above 30, 50 or 70\%, until $< 4\%$.
 \item HMM re-entry: $\hat\sigma$ scaled down when the HMM forecast is below SPY's 63-day vol.
+\item \textbf{Ensemble:} all 216 combinations are computed every evening and their \emph{average} portfolio is traded. Nothing is chosen from results.
 \end{enumerate}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\linewidth}
@@ -90,7 +154,7 @@ Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
 \begin{table}[H]\centering\footnotesize
 \caption{Performance by period.}
 \setlength{\tabcolsep}{3.2pt}
-\begin{tabular}{lrrrrrrrrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrrrrr}
 \toprule
  & \multicolumn{3}{c}{2007--now} & \multicolumn{3}{c}{2007--2019} & \multicolumn{3}{c}{2020--now} & & \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
@@ -98,13 +162,13 @@ Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
 \midrule
 \tabfile{tab_summary.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{table}[H]\centering\footnotesize
 \caption{Total return and return per GMV. GMV (gross market value) = sum of all positions at the start of each day; V7 holds no shorts, so GMV = exposure. Average GMV as a multiple of the account and in dollars per \$100k of account. Return per GMV = average yearly return $\div$ average GMV: what each dollar actually invested earned. P\&L / average GMV = total dollar profit 2007--now $\div$ average dollars invested over the period (the account grows from \$100k, so later years weigh more).}
 \setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{lrrrrrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr}
 \toprule
  & \multicolumn{3}{c}{Total return} & \multicolumn{2}{c}{Average GMV} & \multicolumn{2}{c}{Yearly return} & \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
@@ -112,12 +176,12 @@ Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
 \midrule
 \tabfile{tab_gmv.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig_equity.pdf}
-\caption{Growth of \$100k and drawdowns. Dotted: walk-forward (settings re-chosen each year from past data only).}
+\caption{The traded portfolio (ensemble average) from 2007. Dashed: old V7, one fixed setting chosen with hindsight.}
 \end{figure}
 
 \begin{figure}[H]\centering
@@ -147,7 +211,7 @@ Code & \url{https://github.com/pascalburki/regime-strategy-paper-trading} \\
 \caption{\textbf{Why it works.} S\&P 500, 2007--now. Volatility persists from one month to the next; returns do not follow it. In the wildest fifth of months volatility is \qVolMult\ times the calmest fifth, the return only \qRetMult\ times: return per unit of risk falls from \qCalmRatio\ to \qWildRatio. Cutting exposure when volatility is high gives up little return and removes much of the risk.}
 \vspace{6pt}{\footnotesize
 \captionof{table}{Predicting the next 21 trading days of the S\&P 500 (OLS, Newey--West t-statistics). Volatility regressions in logs.}
-\begin{tabular}{lrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}
 \toprule
  & \multicolumn{2}{c}{Next-month volatility} & \multicolumn{2}{c}{Next-month return} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
@@ -155,99 +219,126 @@ Predictor & $R^2$ & t-stat & $R^2$ & t-stat \\
 \midrule
 \tabfile{tab_predict.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 }
 \end{figure}
 
 \begin{table}[H]\centering\footnotesize
 \caption{What the timing adds. OLS of V7's daily return on its five assets gives the best fixed-weight copy (\tWeights; $R^2$ \tR), scaled to V7's volatility. Monthly beta to the S\&P 500: \betaUp\ in up months, \betaDn\ in down months; in the S\&P's worst 10\% of months V7 averaged \worstTenV\ against \worstTenS.}
-\begin{tabular}{lrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}
 \toprule
  & CAGR & Sharpe & Max drawdown & Calmar \\
 \midrule
 \tabfile{tab_timing.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{table}[H]\centering\footnotesize
 \caption{Alpha and beta against the S\&P 500 (daily returns, rf = 0).}
-\begin{tabular}{lrrrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr}
 \toprule
  & Alpha/yr & t-stat & Beta & Correlation & Up capture & Down capture \\
 \midrule
 \tabfile{tab_alpha.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{table}[H]\centering\footnotesize
 \caption{Factor regression, daily, 2007 to \ffEnd\ (Fama--French factors from Kenneth French's data library; Newey--West t-statistics). Alpha is the return left unexplained.}
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr}
 \toprule
 Factors & Alpha/yr & t-stat & Market & Value & Momentum & Gold & Treasuries & $R^2$ \\
 \midrule
 \tabfile{tab_factors.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \section{Risk and drawdowns}
 \begin{table}[H]\centering\footnotesize
 \caption{The six largest V7 drawdowns (days are calendar days).}
-\begin{tabular}{llllrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llllrrr}
 \toprule
 Peak & Trough & Recovered & V7 & S\&P same dates & To trough & To recover \\
 \midrule
 \tabfile{tab_drawdowns.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.9\linewidth]{fig_exposure.pdf}
-\caption{Exposure (red: HMM brake on) and holdings; average share of the account in brackets.}
+\caption{Exposure (red: HMM brake on in most of the 216 settings) and holdings; average share of the account in brackets.}
 \end{figure}
 
 \section{Robustness and significance}
-\begin{figure}[H]\centering
-\includegraphics[width=0.9\linewidth]{fig_stability.pdf}
-\caption{Robustness: Sharpe for nearby settings (box = chosen). 84\% of 116 tested settings are within 0.05 Sharpe of the default. Look-ahead audit: signals recomputed with all later data removed (26 dates) are identical.}
-\end{figure}
+
 
 \begin{table}[H]\centering\footnotesize
 \caption{Significance. All at rf = 0. t-test: mean daily return $> 0$. Sharpe Z: Sharpe (rf = 0) over its standard error (skew and fat tails included). Z vs S\&P: Jobson--Korkie / Memmel test of a higher Sharpe.}
-\begin{tabular}{lrrrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr}
 \toprule
  & t-stat & p-value & Sharpe Z & Sharpe 95\% range & Z vs S\&P & p vs S\&P \\
 \midrule
 \tabfile{tab_tests.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{table}[H]\centering\footnotesize
 \caption{Volatility target (the risk dial), 2007--now.}
-\begin{tabular}{lrrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr}
 \toprule
 Target & CAGR & Sharpe & Max drawdown & Calmar & Realized vol \\
 \midrule
 \tabfile{tab_targets.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
+
+\section{Validation: is it fitted to history?}
+V7's settings were first chosen while looking at 2007--2026. Each test below removes that hindsight; the validation report has the full detail.
+\begin{table}[H]\centering\footnotesize
+\caption{Out-of-sample tests (Sharpe at rf = 0). Holdout data: gold futures before GLD, long-bond returns from the 30-year yield before TLT.}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{7.2cm}lrrr}
+\toprule
+Test & Period & CAGR & Sharpe & Max DD \\
+\midrule
+Old V7: one setting, chosen with hindsight & 2008--now & 12.1\% & 1.14 & $-$13.0\% \\
+Strict walk-forward: all 1,296 settings re-scored each January from 2004 to the year before (Section 1) & 2008--now & \wfCAGR & \wfSharpe & \wfMaxDD \\
+Monthly re-fit: best setting re-chosen each month from December 2000 to the month before & 2002--now & 11.1\% & 1.08 & $-$17.4\% \\
+V7 ensemble on exactly the same data and years as the monthly re-fit & 2002--now & 11.2\% & 1.10 & $-$14.6\% \\
+\textbf{V7 ensemble: 216 settings averaged, nothing chosen} & 2008--now & \enCAGR & \enSharpe & \enMaxDD \\
+Old V7 on years never studied & 2000--06 & 8.0\% & 0.82 & $-$23.5\% \\
+\textbf{V7 ensemble on years never studied} & 2000--06 & 8.3\% & 0.88 & $-$17.7\% \\
+V7's rules on SPY + TLT only (no asset picking) & 2008--now & 12.3\% & 1.14 & $-$14.8\% \\
+S\&P 500 & 2008--now & 10.9\% & 0.62 & $-$51.9\% \\
+\bottomrule
+\end{tabular*}
+\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_growth.pdf}
+\caption{V7 ensemble, old V7 and the S\&P 500 from December 2000. Shaded: 2000--2006, years none of the research used.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{fig_scorecard.pdf}
+\caption{How often a process using only past data chose old V7's value. The 63-day vol window and the 4\% brake exit were never hindsight; the $-0.25$ bond rule and the 5\% XOM cap were. 2008 with settings chosen before 2008: \wfEight\ (S\&P \spEight).}
+\end{figure}
 
 \section{Real money and outlook}
 \begin{table}[H]\centering\footnotesize
 \caption{Real-money settings, 2007--now: the exposure cap (1x = no borrowing) and higher trading costs.}
-\begin{tabular}{lrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}
 \toprule
  & CAGR & Sharpe & Max drawdown & Calmar \\
 \midrule
 \tabfile{tab_risk.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{figure}[H]\centering
@@ -257,19 +348,19 @@ Target & CAGR & Sharpe & Max drawdown & Calmar & Realized vol \\
 
 \begin{table}[H]\centering\footnotesize
 \caption{Ten-year Monte Carlo.}
-\begin{tabular}{lrrrrrrr}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr}
 \toprule
  & Median & 5th pct & 95th pct & P(loss) & Typical worst DD & P(DD $<-20\%$) & 1-in-100 DD \\
 \midrule
 \tabfile{tab_mc.tex}
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
-\textbf{Live.} Since 4 December 2026 V7 trades a \$100{,}000 Alpaca paper account every weekday after the US close (GitHub Actions; logs in the repository). Review in August 2027: at least 95\% of runs on time; live return within 1--2\% a year of the backtest over the same days; fill slippage under 0.05\%; drawdown inside the Monte Carlo range; brake and re-entry behaving as backtested. Real money would start small and at a 1x cap.
+\textbf{Live.} Since 4 December 2026 (the ensemble from that evening) V7 trades a \$100{,}000 Alpaca paper account every weekday after the US close (GitHub Actions; logs in the repository). Review in August 2027: at least 95\% of runs on time; live return within 1--2\% a year of the backtest over the same days; fill slippage under 0.05\%; drawdown inside the Monte Carlo range; brake and re-entry behaving as backtested. Real money would start small and at a 1x cap.
 
 \medskip
-\textbf{Limits.} Asset list chosen with hindsight (QQQ, gold); settings fitted on the full sample (walk-forward is the honest estimate); Sharpe lead over the S\&P after 2020 not yet significant; a 1987-style overnight crash at peak exposure would cost about 31\%. Rejected after testing: more assets, other timing signals (VIX, credit, trend), intraday trading and stops, whole-portfolio stop rules. Code and live dashboard: \url{https://github.com/pascalburki/regime-strategy-paper-trading}.
+\textbf{Limits.} QQQ in the asset list is hindsight (SPY + TLT alone gives the same Sharpe); the design itself was built while studying 2007--2026; V7 is weakest in slow bear markets (2001, 2022), where the brake rarely switches on; Sharpe lead over the S\&P after 2020 not yet significant; a 1987-style overnight crash at peak exposure (2x) would cost roughly 30\%. Rejected after testing: more assets, other timing signals (VIX, credit, trend), intraday trading and stops, whole-portfolio stop rules. Code and live dashboard: \url{https://github.com/pascalburki/regime-strategy-paper-trading}.
 
 \bigskip{\footnotesize\textit{I chose the project, the research questions and what to test, followed every analysis, and made the decisions about the strategy. AI (Claude) helped with the code and the write-up. Learning project, not investment advice.}}
 \end{document}

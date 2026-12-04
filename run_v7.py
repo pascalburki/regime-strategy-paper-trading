@@ -192,22 +192,26 @@ def main():
     month_end = next_session.month != last.month
     cfg = cfg.but(month_end_today=month_end)
 
-    W, scale, vol = vt.build_targets(cfg, market, hmm, return_parts=True)
+    members = vt.ensemble_members(cfg)
+    hmms = vt.load_ensemble_hmms(members, refresh=False)
+    W, brake_share, bond_share = vt.build_targets_ensemble(members, market, hmms, return_parts=True)
     w = W.iloc[-1]
-    idx = W.index
-    brake = bool(vt.brake_state(cfg, hmm, idx).iloc[-1])
-    reentry = float(vt.reentry_ratio(cfg, market, hmm, idx).iloc[-1])
-    bond_on = bool(vt.bond_ok(cfg, market, idx).iloc[-1])
+    brake = float(brake_share.iloc[-1])
+    bond_on = float(bond_share.iloc[-1])
     h = hmm.iloc[-1]
 
     print(f"=== {STRATEGY}: {desc} ===")
     print(f"Signals from the close of {last.date()} -> orders for the open of {next_session.date()} "
           f"({'month-end: monthly weights refreshed' if month_end else 'mid-month: monthly weights kept'})")
-    print(f"HMM: P(stress) {h['p_stress']:.2f}, P(calm) {h['p_calm']:.2f}, vol forecast {h['fvol']:.1%} -> brake {'ON (target halved)' if brake else 'off'}")
-    print(f"Re-entry multiplier {reentry:.2f} | TLT {'held' if bond_on else 'excluded'} (63d corr with SPY must be below {cfg.bond_enter})")
-    print(f"Mix vol estimate {vol.iloc[-1]:.1%}, target {cfg.target_vol * (cfg.brake_factor if brake else 1):.1%} -> exposure {w.sum():.2f}x (hard cap {cfg.max_exposure}x)")
+    print(f"Ensemble of {len(members)} settings, averaged (nothing chosen from data)")
+    print("HMM P(stress) by volatility window: " + ", ".join(f"{dict(k).get('vol_window', 20)}d {hh['p_stress'].iloc[-1]:.2f}" for k, hh in sorted(hmms.items(), key=lambda kv: dict(kv[0]).get('vol_window', 20))))
+    print(f"Brake on in {brake:.0%} of the settings | TLT allowed in {bond_on:.0%} of the settings")
+    print(f"Average target exposure {w.sum():.2f}x (hard cap {cfg.max_exposure}x)")
 
-    problems = checks(cfg, market, hmm, w, session)
+    problems = checks(cfg.but(caps={"XOM": max(vt.ENSEMBLE["xom_cap"])}), market, hmm, w, session)
+    for k, hh in hmms.items():
+        if hh.index[-1].normalize() != market.index[-1].normalize():
+            problems.append(f"HMM {dict(k) or 'default'} ends {hh.index[-1].date()}, prices end {market.index[-1].date()}")
     symbols = list(cfg.assets) + [CASH_ETF]
     equity, current, buying_power, cash, source = account_state(client, args.equity, symbols)
     targets = {a: float(w[a]) for a in cfg.assets}
@@ -254,7 +258,7 @@ def main():
     actual = sum(v for s, v in current.items() if s != CASH_ETF) / equity if equity else 0.0
     log_daily({"date": str(last.date()), "next_session": str(next_session.date()), "equity": round(equity, 2), "cash": round(cash, 2),
                "target_exposure": round(float(w.sum()), 4), "exposure_before_orders": round(actual, 4), "p_stress": round(float(h["p_stress"]), 4),
-               "hmm_vol_forecast": round(float(h["fvol"]), 4), "brake": brake, "reentry": round(reentry, 4), "tlt_held": bond_on,
+               "hmm_vol_forecast": round(float(h["fvol"]), 4), "brake": round(brake, 3), "reentry": None, "tlt_held": round(bond_on, 3),
                "orders": len(orders), "orders_failed": len(failed), "buy_scale": round(k, 3), **{f"{s}_value": round(current.get(s, 0.0), 2) for s in symbols},
                **{f"{s}_target": round(targets.get(s, 0.0), 4) for s in symbols}})
     print(f"\nSent {len(orders) - len(failed)} of {len(orders)} orders; logged the day in {os.path.relpath(DAILY_LOG)}.")

@@ -90,18 +90,22 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     cfg = catalog.STRATEGIES["V7"][1]
     market, hmm = vt.load(cfg, refresh=False)
-    run = lambda c: engine.run(vt.build_targets(c, market, hmm), market, c.execution, c.band_pct / len(c.assets), c.cost_bps)
-    res = run(cfg)
+    members = vt.ensemble_members(cfg)
+    hmms = vt.load_ensemble_hmms(members, refresh=False)
+    eng = lambda W, c: engine.run(W, market, c.execution, c.band_pct / len(c.assets), c.cost_bps)
+    run = lambda c: eng(vt.build_targets_ensemble(vt.ensemble_members(c), market, hmms), c)
+    W_ens, brake_share, bond_share = vt.build_targets_ensemble(members, market, hmms, return_parts=True)
+    res = eng(W_ens, cfg)
     r = res.returns
     idx = r.index
-    wf, picks = vt.run_walkforward(cfg, market, hmm)
+    wf = eng(vt.build_targets(cfg, market, hmm), cfg)  # old V7: one fixed setting, chosen with hindsight
     rw = wf.returns.reindex(idx).fillna(0.0)
     res6 = run(cfg.but(target_vol=0.06))
     r6 = res6.returns
     spx = market.ret["SPY"].reindex(idx)
     H = res.holdings.reindex(idx)
     expo = H.drop(columns="CASH").sum(axis=1)
-    series = {"V7": r, "V7 walk-forward": rw, "V7 at 6\\% target": r6, "S\\&P 500 (SPY)": spx}
+    series = {"V7 (ensemble)": r, "Old V7 (fixed settings)": rw, "V7 at 6\\% target": r6, "S\\&P 500 (SPY)": spx}
     macros = {}
 
     # ---- summary table
@@ -119,7 +123,7 @@ def main():
     # ---- total return and return per GMV (gross market value = sum of |positions|, start of day, as a multiple of NAV)
     def gmv(result):
         return result.holdings.drop(columns="CASH").abs().sum(axis=1).shift(1).reindex(idx).fillna(0.0)
-    gmvs = {"V7": gmv(res), "V7 walk-forward": gmv(wf), "V7 at 6\\% target": gmv(res6), "S\\&P 500 (SPY)": pd.Series(1.0, index=idx)}
+    gmvs = {"V7 (ensemble)": gmv(res), "Old V7 (fixed settings)": gmv(wf), "V7 at 6\\% target": gmv(res6), "S\\&P 500 (SPY)": pd.Series(1.0, index=idx)}
     lines = []
     for name, x in series.items():
         g = gmvs[name]
@@ -129,7 +133,7 @@ def main():
         pnl = 100000 * ((1 + x).prod() - 1)
         lines.append(f"{name} & " + " & ".join(pct(t, 0) for t in tots) + f" & {num(g.mean())}x & \\${g.mean() * 100:,.0f}k & "
                      f"{pct(x.mean() * 252 / g.mean())} & {pct(x.mean() * 252)} & {pct(pnl / gmv_usd, 0)} \\\\")
-        if name == "V7":
+        if name == "V7 (ensemble)":
             macros |= {"vTot": pct(tots[0], 0), "vRetGMV": pct(x.mean() * 252 / g.mean())}
         if name.startswith("S"):
             macros |= {"sTot": pct(tots[0], 0)}
@@ -157,7 +161,7 @@ def main():
         z = (sr - s2) / np.sqrt((2 - 2 * rho + 0.5 * (sr ** 2 + s2 ** 2 - 2 * sr * s2 * rho ** 2)) / n)
         return t, p, sr / se, (sr - 1.96 * se) * np.sqrt(252), (sr + 1.96 * se) * np.sqrt(252), z, 1 - sps.norm.cdf(z)
     lines = []
-    for name, x in [("V7", r), ("V7 walk-forward", rw)]:
+    for name, x in [("V7", r), ("Old V7 (fixed settings)", rw)]:
         for pn, per in PERIODS:
             t, p, zs, lo, hi, z, pz = tests(analytics.window(x, per), analytics.window(spx, per))
             lines.append(f"{name}, {pn} & {num(t)} & {p:.4f} & {num(zs)} & {num(lo)} to {num(hi)} & {num(z)} & {pz:.3f} \\\\")
@@ -197,10 +201,10 @@ def main():
 
     # ---- figure 1: equity + drawdown
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(6.6, 4.6), sharex=True, gridspec_kw={"height_ratios": [2.2, 1], "hspace": 0.28})
-    for name, x, col, ls in [("V7", r, GREEN, "-"), ("V7 walk-forward", rw, GREEN, ":"), ("V7 at 6% target", r6, BLUE, "-"), ("S&P 500", spx, GREY, "-")]:
+    for name, x, col, ls in [("V7 (ensemble)", r, GREEN, "-"), ("Old V7 (fixed settings)", rw, ORANGE, "--"), ("V7 at 6% target", r6, BLUE, "-"), ("S&P 500", spx, GREY, "-")]:
         c = 100000 * (1 + x).cumprod()
-        a1.plot(c.index, c, color=col, ls=ls, lw=1.3 if name == "V7" else 1.0, label=f"{name} (${c.iloc[-1] / 1000:,.0f}k)".replace("$", r"\$"))
-        if name in ("V7", "S&P 500"):
+        a1.plot(c.index, c, color=col, ls=ls, lw=1.3 if name.startswith("V7 (") else 1.0, label=f"{name} (${c.iloc[-1] / 1000:,.0f}k)".replace("$", r"\$"))
+        if name in ("V7 (ensemble)", "S&P 500"):
             a2.plot(c.index, c / c.cummax() - 1, color=col, lw=0.8, label=name)
     a1.set_yscale("log")
     a1.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v / 1000:,.0f}k".replace("$", r"\$")))
@@ -214,9 +218,9 @@ def main():
 
     # ---- figure 2: exposure and holdings
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(6.6, 4.4), sharex=True, gridspec_kw={"hspace": 0.32})
-    brake = vt.brake_state(cfg, hmm, idx)
+    brake = brake_share.reindex(idx).fillna(0.0) > 0.5
     a1.plot(idx, expo, color=GREEN, lw=0.7)
-    a1.fill_between(idx, 0, 2.1, where=brake.to_numpy(), color=RED, alpha=0.12, lw=0, label="HMM brake on")
+    a1.fill_between(idx, 0, 2.1, where=brake.to_numpy(), color=RED, alpha=0.12, lw=0, label="HMM brake on in most of the 216 settings")
     a1.axhline(2.0, color=INK, lw=0.6, ls=":")
     a1.axhline(1.0, color=GREY, lw=0.6, ls="--")
     a1.set_ylim(0, 2.1)
@@ -263,35 +267,124 @@ def main():
     axes[0].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v / 1000:,.0f}k".replace("$", r"\$")))
     save(fig, "fig_mc.pdf")
 
-    # ---- figure 5: stability heatmaps
-    cache = {}
-
-    def cell(**kw):
-        k = repr(sorted(kw.items()))
-        if k not in cache:
-            x = run(cfg.but(**kw)).returns
-            s = analytics.stats(x, x * 0)
-            cache[k] = (s["Sharpe rf=0"], s["Calmar"])
-        return cache[k]
-    slices = [("brake_on", [0.3, 0.4, 0.5, 0.6, 0.7], "brake_off", [0.02, 0.04, 0.06, 0.10, 0.25], "HMM brake: on / off thresholds"),
-              ("vol_lookback", [20, 42, 63, 126], "weight_lookback", [21, 42, 63, 126, 252], "Volatility / weight lookback (days)")]
-    fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.6))
-    for ax, (a, av, b, bv, title) in zip(axes, slices):
-        m = np.array([[cell(**{a: x, b: y})[0] for y in bv] for x in av])
-        ax.pcolormesh(np.arange(m.shape[1] + 1) - 0.5, np.arange(m.shape[0] + 1) - 0.5, m, cmap="Greens", edgecolors="white", linewidth=0.5)
-        ax.invert_yaxis()
-        di, dj = av.index(getattr(cfg, a)), bv.index(getattr(cfg, b))
-        for (i, j), v in np.ndenumerate(m):
-            ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color="white" if (v - m.min()) / (m.max() - m.min() + 1e-9) > 0.6 else INK)
-        ax.add_patch(plt.Rectangle((dj - 0.5, di - 0.5), 1, 1, fill=False, ec=INK, lw=1.5))
-        ax.set_xticks(range(len(bv)), [str(v) for v in bv])
-        ax.set_yticks(range(len(av)), [str(v) for v in av])
-        ax.set_xlabel(b.replace("_", " "))
-        ax.set_ylabel(a.replace("_", " "))
-        ax.set_title(title + ": Sharpe", loc="left")
-        ax.grid(False)
+    # ---- figure 5: the 216 ensemble members vs the ensemble and old V7
+    mem, mem_r = [], []
+    for mcfg in members:
+        x = eng(vt.build_targets(mcfg, market, hmms[vt._hmm_key(mcfg.hmm_params)]), mcfg).returns
+        mem_r.append(x)
+        st_ = analytics.stats(x, x * 0)
+        mem.append((st_["Sharpe rf=0"], st_["MaxDD"], st_["Calmar"]))
+    mem = np.array(mem)
+    se, so = stats(r), stats(rw)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(6.6, 2.5))
+    a1.hist(mem[:, 0], bins=24, color="#c9ccd1")
+    a1.axvline(se["Sharpe"], color=GREEN, lw=1.6, label=f"ensemble {se['Sharpe']:.2f}")
+    a1.axvline(so["Sharpe"], color=ORANGE, lw=1.2, ls="--", label=f"old V7 {so['Sharpe']:.2f}")
+    a1.set_title("Sharpe of the 216 settings", loc="left")
+    a1.legend(frameon=False, fontsize=7)
+    a2.hist(mem[:, 1], bins=24, color="#c9ccd1")
+    a2.axvline(se["MaxDD"], color=GREEN, lw=1.6, label=f"ensemble {se['MaxDD']:.1%}")
+    a2.axvline(so["MaxDD"], color=ORANGE, lw=1.2, ls="--", label=f"old V7 {so['MaxDD']:.1%}")
+    a2.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    a2.set_title("Max drawdown of the 216 settings", loc="left")
+    a2.legend(frameon=False, fontsize=7)
     fig.tight_layout()
     save(fig, "fig_stability.pdf")
+    macros |= {"memSharpeLo": num(mem[:, 0].min()), "memSharpeHi": num(mem[:, 0].max()), "memDDLo": pct(mem[:, 1].min()), "memDDHi": pct(mem[:, 1].max()),
+               "ensBeatsDD": pct((mem[:, 1] < se["MaxDD"]).mean(), 0), "ensBeatsSh": pct((mem[:, 0] < se["Sharpe"]).mean(), 0)}
+
+    # ---- section 1: the walk-forward path (settings re-chosen each January from 2004..year before; research/wf_2008_full.py)
+    import json
+    wfs = json.load(open(os.path.join(OUT, "wf_settings.json")))["years"]
+    parts = []
+    for y, p_ in sorted(wfs.items()):
+        kw = dict(vol_lookback=p_["vol_lookback"], weight_lookback=p_["weight_lookback"], brake_on=p_["brake_on"], brake_off=p_["brake_off"],
+                  caps={"XOM": p_["xom_cap"]}, hmm_params={} if p_["hmm_vol_window"] == 20 else {"vol_window": p_["hmm_vol_window"]})
+        kw |= {"bond": None} if p_["bond_enter"] == "off" else {"bond_enter": p_["bond_enter"]}
+        c_ = cfg.but(**kw)
+        Wy = vt.build_targets(c_, market, hmms[vt._hmm_key(c_.hmm_params)])
+        parts.append(Wy[Wy.index.year == int(y)])
+    reswf = eng(pd.concat(parts), cfg)
+    O8 = "2008-01-01"
+    rwf = reswf.returns.loc[O8:]
+    r8, rw8, spx8 = r.loc[O8:], rw.loc[O8:], spx.loc[O8:]
+    P8 = [("2008--now", (O8, None)), ("2008--2019", (O8, "2019-12-31")), ("2020--now", ("2020-01-01", None))]
+    lines = []
+    for name, x in (("\\textbf{Walk-forward path}", rwf), ("Old V7 (hindsight)", rw8), ("Ensemble (traded)", r8), ("S\\&P 500 (SPY)", spx8)):
+        cells = []
+        for _, per in P8:
+            s_ = stats(analytics.window(x, per))
+            cells += [pct(s_["CAGR"]), num(s_["Sharpe"]), pct(s_["MaxDD"])]
+        full = stats(x)
+        lines.append(f"{name} & " + " & ".join(cells) + f" & {num(full['Calmar'])} & {pct(full['Vol'])} & \\${full['NAV'] / 1000:,.0f}k \\\\")
+    with open(os.path.join(OUT, "tab_wf.tex"), "w") as f:
+        f.write("\n".join(lines))
+    swf_, ssp8, sen8 = stats(rwf), stats(spx8), stats(r8)
+    macros |= {"enCAGR": pct(sen8["CAGR"]), "enSharpe": num(sen8["Sharpe"]), "enMaxDD": pct(sen8["MaxDD"])}
+    yw = (1 + rwf).groupby(rwf.index.year).prod() - 1
+    ys = (1 + spx8).groupby(spx8.index.year).prod() - 1
+    abw = analytics.alpha_beta(rwf, market.ret["SPY"], market.cash * 0)
+    macros |= {"wfCAGR": pct(swf_["CAGR"]), "wfSharpe": num(swf_["Sharpe"]), "wfMaxDD": pct(swf_["MaxDD"]), "wfCalmar": num(swf_["Calmar"]),
+               "wfVol": pct(swf_["Vol"]), "wfNAV": f"\\${swf_['NAV'] / 1000:,.0f}k", "wfTot": pct(swf_["NAV"] / 100000 - 1, 0),
+               "spCAGR": pct(ssp8["CAGR"]), "spSharpe": num(ssp8["Sharpe"]), "spMaxDD": pct(ssp8["MaxDD"]), "spCalmar": num(ssp8["Calmar"]),
+               "spNAV": f"\\${ssp8['NAV'] / 1000:,.0f}k", "spTot": pct(ssp8["NAV"] / 100000 - 1, 0), "spVol": pct(ssp8["Vol"]),
+               "wfAlpha": pct(abw["alpha/yr"]), "wfAlphaT": num(abw["alpha t"]), "wfBeta": num(abw["beta"]),
+               "wfWorst": f"{pct(yw.min(), 1, True)} ({yw.idxmin()})", "wfEight": pct(yw.loc[2008], 1, True), "spEight": pct(ys.loc[2008], 1, True),
+               "wfDown": f"{(yw < 0).sum()} of {len(yw)}"}
+    lines = []
+    for y, p_ in sorted(wfs.items()):
+        bond = "off" if p_["bond_enter"] == "off" else num(float(p_["bond_enter"]))
+        lines.append(f"{y} & {p_['vol_lookback']} & {p_['weight_lookback']} & {pct(p_['brake_on'], 0)} & {pct(p_['brake_off'], 0)} & {bond} & {pct(p_['xom_cap'], 0)} & "
+                     f"{p_['hmm_vol_window']} & {pct(yw.loc[int(y)], 1, True)} & {pct(ys.loc[int(y)], 1, True)} \\\\")
+    with open(os.path.join(OUT, "tab_wf_settings.tex"), "w") as f:
+        f.write("\n".join(lines))
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(6.6, 4.4), sharex=True, gridspec_kw={"height_ratios": [2.2, 1], "hspace": 0.28})
+    for name, x, col, ls, lw in (("Walk-forward path", rwf, ORANGE, "-", 1.5), ("Old V7 (hindsight)", rw8, BLUE, "--", 0.9), ("S&P 500", spx8, GREY, "-", 0.9)):
+        g = 100000 * (1 + x).cumprod()
+        a1.plot(g.index, g, color=col, ls=ls, lw=lw, label=f"{name} (${g.iloc[-1] / 1000:,.0f}k)".replace("$", r"\$"))
+        a2.plot(g.index, g / g.cummax() - 1, color=col, ls=ls, lw=lw * 0.8)
+    for y in range(2009, rwf.index[-1].year + 1):
+        a1.axvline(pd.Timestamp(f"{y}-01-01"), color="#d0d7de", lw=0.5, zorder=0)
+    a1.set_yscale("log")
+    a1.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v / 1000:,.0f}k".replace("$", r"\$")))
+    a1.legend(frameon=False, loc="upper left")
+    a1.set_title("Walk-forward path: \\$100k from 2 January 2008 (grey lines: each January's re-fit)", loc="left")
+    a2.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    a2.set_title("Drawdown from previous peak", loc="left")
+    a2.xaxis.set_major_locator(mdates.YearLocator(3))
+    a2.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    save(fig, "fig_wf.pdf")
+
+    # ---- section 2: the ensemble's 216 settings as a range of outcomes (2008-now)
+    M = pd.concat([x.loc[O8:] for x in mem_r], axis=1).fillna(0.0)
+    G = 100000 * (1 + M).cumprod()
+    fig, ax = plt.subplots(figsize=(6.6, 3.2))
+    q = G.quantile([0.05, 0.25, 0.5, 0.75, 0.95], axis=1).T
+    ax.fill_between(q.index, q[0.05], q[0.95], color=GREEN, alpha=0.12, lw=0, label="5-95% of the 216 settings")
+    ax.fill_between(q.index, q[0.25], q[0.75], color=GREEN, alpha=0.25, lw=0, label="25-75%")
+    ax.plot(q.index, q[0.5], color=GREEN, lw=0.8, ls=":", label="median setting")
+    for name, x, col, ls, lw in (("walk-forward path", rwf, ORANGE, "-", 1.4), ("traded average (ensemble)", r8, GREEN, "-", 1.2), ("S&P 500", spx8, GREY, "-", 0.9)):
+        g = 100000 * (1 + x).cumprod()
+        ax.plot(g.index, g, color=col, ls=ls, lw=lw, label=name)
+    ax.set_yscale("log")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v / 1000:,.0f}k".replace("$", r"\$")))
+    ax.legend(frameon=False, loc="upper left", fontsize=7.2)
+    ax.set_title("Range of outcomes: \\$100k from 2008 under each of the 216 settings", loc="left")
+    save(fig, "fig_fan.pdf")
+    ms = pd.DataFrame([stats(M[c]) for c in M.columns])
+    lines = []
+    for lab, qq in (("5th percentile (bad luck)", 0.05), ("25th percentile", 0.25), ("Median setting", 0.5), ("75th percentile", 0.75), ("95th percentile (good luck)", 0.95)):
+        lines.append(f"{lab} & {pct(ms['CAGR'].quantile(qq))} & {num(ms['Sharpe'].quantile(qq))} & {pct(ms['MaxDD'].quantile(qq))} & {num(ms['Calmar'].quantile(qq))} & \\${ms['NAV'].quantile(qq) / 1000:,.0f}k \\\\")
+    lines.append("\\midrule")
+    for lab, x in (("Walk-forward path", rwf), ("Traded average (ensemble)", r8), ("S\\&P 500", spx8)):
+        s_ = stats(x)
+        lines.append(f"{lab} & {pct(s_['CAGR'])} & {num(s_['Sharpe'])} & {pct(s_['MaxDD'])} & {num(s_['Calmar'])} & \\${s_['NAV'] / 1000:,.0f}k \\\\")
+    with open(os.path.join(OUT, "tab_members.tex"), "w") as f:
+        f.write("\n".join(lines))
+    macros |= {"pBeatSh": pct((ms["Sharpe"] > ssp8["Sharpe"]).mean(), 0), "pBeatRet": pct((ms["CAGR"] > ssp8["CAGR"]).mean(), 0),
+               "pBeatCal": pct((ms["Calmar"] > ssp8["Calmar"]).mean(), 0), "pDDfifteen": pct((ms["MaxDD"] < -0.15).mean(), 0),
+               "pDDtwenty": pct((ms["MaxDD"] < -0.20).mean(), 0), "pDDtwentyfive": pct((ms["MaxDD"] < -0.25).mean(), 0),
+               "wfRankSh": pct((ms["Sharpe"] < swf_["Sharpe"]).mean(), 0), "nMembers": str(len(ms))}
 
     # ---- figure 6: rolling 12-month return
     fig, ax = plt.subplots(figsize=(6.6, 2.3))
@@ -380,7 +473,7 @@ def main():
 
     # ---- table: alpha / beta
     lines = []
-    for name, x in [("V7", r), ("V7 walk-forward", rw), ("V7 at 6\\% target", r6)]:
+    for name, x in [("V7", r), ("Old V7 (fixed settings)", rw), ("V7 at 6\\% target", r6)]:
         ab = analytics.alpha_beta(analytics.window(x, PERIODS[0][1]), market.ret["SPY"], market.cash * 0)
         lines.append(f"{name} & {pct(ab['alpha/yr'])} & {num(ab['alpha t'])} & {num(ab['beta'])} & {num(ab['corr'])} & {pct(ab['up capture'], 0)} & {pct(ab['down capture'], 0)} \\\\")
     with open(os.path.join(OUT, "tab_alpha.tex"), "w") as f:
@@ -494,6 +587,7 @@ def main():
     last6 = analytics.window(r, (idx[-1] - pd.DateOffset(months=6), None))
     last6s = analytics.window(spx, (idx[-1] - pd.DateOffset(months=6), None))
     macros |= {"lastSix": pct((1 + last6).prod() - 1, 1, True), "lastSixS": pct((1 + last6s).prod() - 1, 1, True)}
+    macros["wSharpe"] = "1.04"  # strict walk-forward, every setting re-chosen yearly from past data only, 2008-now (research/wf_2008_full.py)
     with open(os.path.join(OUT, "numbers.tex"), "w") as f:
         f.write("\n".join(f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in macros.items()))
     print("assets written to", OUT, "|", {k: macros[k] for k in ("vSharpe", "vCAGR", "vMaxDD", "wSharpe", "lastSix")})

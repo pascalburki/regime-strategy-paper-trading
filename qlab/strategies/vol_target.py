@@ -1,3 +1,4 @@
+import itertools
 from dataclasses import dataclass, field, replace
 
 import pandas as pd
@@ -96,6 +97,72 @@ def build_targets(cfg, market, hmm=None, return_parts=False):
     scale = (target / vol).clip(0.0, cfg.max_exposure).fillna(1.0)
     W = cap_weights(d.mul(scale, axis=0), cfg.caps, "nav")
     return (W, scale, vol) if return_parts else W
+
+
+# ------------------------------------------------------------------ ensemble
+# V7 trades the AVERAGE of the target portfolios of every combination below. Nothing is chosen from data,
+# so nothing can be fitted to history; only these ranges of sensible values were set once.
+ENSEMBLE = {
+    "weight_lookback": [63, 126],
+    "brake_on": [0.3, 0.5, 0.7],
+    "bond_enter": ["off", 0.0, -0.25, -0.5],
+    "xom_cap": [0.0, 0.05, 0.10],
+    "hmm_vol_window": [10, 20, 40],
+}
+
+
+def ensemble_members(cfg):
+    """One Config per combination in ENSEMBLE (216), on top of cfg (vol target, cap, vol lookback, brake off, ...)."""
+    out = []
+    for k in itertools.product(*ENSEMBLE.values()):
+        p = dict(zip(ENSEMBLE, k))
+        kw = dict(weight_lookback=p["weight_lookback"], brake_on=p["brake_on"], caps={"XOM": p["xom_cap"]},
+                  hmm_params=dict(cfg.hmm_params) if p["hmm_vol_window"] == 20 else dict(cfg.hmm_params) | {"vol_window": p["hmm_vol_window"]})
+        if p["bond_enter"] == "off":
+            kw["bond"] = None
+        else:
+            kw["bond_enter"] = p["bond_enter"]
+        out.append(cfg.but(**kw))
+    return out
+
+
+def _hmm_key(params):
+    return tuple(sorted(params.items()))
+
+
+def load_ensemble_hmms(members, refresh=True):
+    """The HMM for each distinct parameter set (one per HMM volatility window), each refit monthly on past data only."""
+    hmms = {}
+    for m in members:
+        key = _hmm_key(m.hmm_params)
+        if key not in hmms:
+            hmms[key] = signals.hmm_spy.compute(m.hmm_params, refresh=refresh)
+    return hmms
+
+
+def build_targets_ensemble(members, market, hmms, return_parts=False):
+    """Average of the members' target weights. With return_parts: also the share of members with the brake on and with TLT allowed."""
+    total = None
+    brake_share = bond_share = None
+    for m in members:
+        h = hmms[_hmm_key(m.hmm_params)]
+        W = build_targets(m, market, h)
+        total = W if total is None else total.add(W, fill_value=0.0)
+        if return_parts:
+            b = brake_state(m, h, W.index).astype(float)
+            o = bond_ok(m, market, W.index).astype(float) if m.bond else pd.Series(1.0, index=W.index)
+            brake_share = b if brake_share is None else brake_share + b
+            bond_share = o if bond_share is None else bond_share + o
+    W = total / len(members)
+    return (W, brake_share / len(members), bond_share / len(members)) if return_parts else W
+
+
+def run_ensemble(cfg, market=None, hmm=None, refresh=False):
+    members = ensemble_members(cfg)
+    if market is None:
+        market, _ = load(cfg.but(brake=False, reentry=False), refresh=refresh)
+    W = build_targets_ensemble(members, market, load_ensemble_hmms(members, refresh=refresh))
+    return engine.run(W, market, cfg.execution, cfg.band_pct / len(cfg.assets), cfg.cost_bps)
 
 
 def run(cfg, market=None, hmm=None):
