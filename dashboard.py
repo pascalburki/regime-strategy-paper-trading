@@ -4,7 +4,6 @@ import re
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 import dashboard_chart as dc
 
@@ -100,9 +99,18 @@ def asset_panes(daily_source, intraday=True):
     return out
 
 
+def embed_html(html, height):
+    """Interactive chart HTML. st.iframe replaces the retired st.components.v1.html; the fallback keeps older Streamlit versions working."""
+    if hasattr(st, "iframe"):
+        st.iframe(html, height=height)
+    else:
+        import streamlit.components.v1 as components
+        components.html(html, height=height, scrolling=False)
+
+
 def show_chart(strategy_pane, others, theme, default_range="1Y"):
     panes = [strategy_pane] + others
-    components.html(dc.build_html(panes, theme=theme, default_range=default_range), height=dc.total_height(len(panes)), scrolling=False)
+    embed_html(dc.build_html(panes, theme=theme, default_range=default_range), dc.total_height(len(panes)))
 
 
 def equity_candles(s):
@@ -364,7 +372,7 @@ elif view == "V8 shadow (research)":
         col.metric(n.replace("V8 ", ""), f"${nav[n].iloc[-1]:,.0f}", f"{nav[n].iloc[-1] / first[n] - 1:+.2%}")
     panes = [{"name": n, "short": n.replace("V8 ", "").replace(" for TLT", ""), "payload": dc.series_payload(equity_candles(nav[n]))} for n in names]
     panes.append({"name": "SPX · SPY ($100k at the start)", "short": "SPX", "payload": dc.series_payload(equity_candles(nav["SPY"]))})
-    components.html(dc.build_html(panes, theme=theme, default_range="All"), height=dc.total_height(len(panes)), scrolling=False)
+    embed_html(dc.build_html(panes, theme=theme, default_range="All"), dc.total_height(len(panes)))
     tabs = st.tabs(["Compare all", "Target history"])
     with tabs[0]:
         compare_all({("SPX" if n == "SPY" else n): nav[n] for n in nav.columns})
