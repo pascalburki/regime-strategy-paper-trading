@@ -51,6 +51,14 @@ jobs:
         run: |
           if [ "$V7_ALLOW_LIVE" = "yes" ]; then python run_v7.py --live; else python run_v7.py; fi
 
+      - name: V8 shadow log (research only, never sends orders)
+        if: always()
+        continue-on-error: true
+        env:
+          ALPACA_V7_KEY: ${{ secrets.ALPACA_V7_KEY }}
+          ALPACA_V7_SECRET: ${{ secrets.ALPACA_V7_SECRET }}
+        run: python run_v8_shadow.py
+
       - name: Commit logs
         if: always()
         run: |

@@ -14,6 +14,15 @@ LIVE_TRADES = os.path.join(ROOT, "logs", "v7_trades.csv")
 BT_DAILY = os.path.join(ROOT, "dashboard_data", "v7_backtest_daily.csv")
 BT_TRADES = os.path.join(ROOT, "dashboard_data", "v7_backtest_trades.csv")
 V2_LOG = os.path.join(ROOT, "archive", "v2", "strategy_log.csv")
+SHADOW_TARGETS = os.path.join(ROOT, "logs", "v8_shadow_targets.csv")
+SHADOW_NAV = os.path.join(ROOT, "logs", "v8_shadow_nav.csv")
+SHADOW_INFO = {
+    "V8 UUP switch-in for TLT": "V7 + the dollar (UUP) in TLT's slot, only while the bond rule has TLT out",
+    "V8 UUP 1x": "V7 + UUP as a 6th asset, exposure capped at 1x (no borrowing)",
+    "V8 UUP 2x": "V7 + UUP as a 6th asset, cap 2x",
+    "V8 UUP 2x, dollar 6m trend": "V7 + UUP, held only while the dollar's 6-month trend is up, cap 2x",
+    "V7 1x": "V7 itself with the cap at 1x: the planned real-money setting",
+}
 
 st.set_page_config(page_title="V7 dashboard", layout="wide")
 st.markdown("<style>div[data-testid='stMetricValue']{font-size:1.6rem} .block-container{padding-top:1.4rem}</style>", unsafe_allow_html=True)
@@ -216,7 +225,7 @@ def trades_ui(t, time_col, cols, key):
 st.sidebar.markdown("## V7 dashboard")
 live_daily = load_csv(LIVE_DAILY, parse_dates=["date"])
 has_live = live_daily is not None and len(live_daily) > 0
-view = st.sidebar.radio("Show", ["V7 live", "V7 backtest", "Old strategy V2"], index=0 if has_live else 1)
+view = st.sidebar.radio("Show", ["V7 live", "V7 backtest", "V8 shadow (research)", "Old strategy V2"], index=0 if has_live else 1)
 theme = st.sidebar.radio("Chart theme", ["Dark", "Light"], horizontal=True).lower()
 st.sidebar.markdown("---")
 st.sidebar.caption("**Charts**: scroll or pinch to zoom, drag to move; all charts stay in sync. Top = the strategy, then SPX, QQQ, GLD, TLT, XOM. "
@@ -329,6 +338,38 @@ elif view == "V7 live":
             st.info("Not enough history yet.")
     with tabs[3]:
         st.dataframe(live_daily.sort_values("date", ascending=False) if has_live else pd.DataFrame(), width="stretch", height=380)
+
+elif view == "V8 shadow (research)":
+    st.markdown("### V8 shadow · research variants, recorded live")
+    st.caption("No orders are sent. Every evening, right after V7's run, each variant's target portfolio is computed from the same close and written to a log "
+               "that is never changed afterwards. The paper results below come from those frozen targets, traded at the next open with 5 bps costs, "
+               "so they are a true out-of-sample record. Purpose: decide in August whether any variant deserves to replace V7.")
+    st.dataframe(pd.DataFrame({"variant": list(SHADOW_INFO), "what it is": list(SHADOW_INFO.values())}), hide_index=True, width="stretch")
+    tg = load_csv(SHADOW_TARGETS, parse_dates=["date"])
+    nav = load_csv(SHADOW_NAV, parse_dates=["date"], index_col="date")
+    if tg is None or tg.empty:
+        st.info("The shadow log starts with the first evening run after it was switched on. Targets appear here after one run, results after two.")
+        st.stop()
+    last = tg[tg["date"] == tg["date"].max()].set_index("variant")
+    st.markdown(f"**Latest targets** (signals from the close of {tg['date'].max().date()}, for the next open)")
+    cols = ["exposure", "SPY", "QQQ", "GLD", "TLT", "XOM", "UUP"]
+    st.dataframe(last[cols + ["brake"]].style.format({c: "{:.1%}" for c in cols[1:]} | {"exposure": "{:.2f}x"}), width="stretch")
+    if nav is None or len(nav) < 2:
+        st.info("Results start after the second evening run.")
+        st.stop()
+    names = [c for c in nav.columns if c != "SPY"]
+    first = nav.iloc[0]
+    c = st.columns(len(names))
+    for col, n in zip(c, names):
+        col.metric(n.replace("V8 ", ""), f"${nav[n].iloc[-1]:,.0f}", f"{nav[n].iloc[-1] / first[n] - 1:+.2%}")
+    panes = [{"name": n, "short": n.replace("V8 ", "").replace(" for TLT", ""), "payload": dc.series_payload(equity_candles(nav[n]))} for n in names]
+    panes.append({"name": "SPX · SPY ($100k at the start)", "short": "SPX", "payload": dc.series_payload(equity_candles(nav["SPY"]))})
+    components.html(dc.build_html(panes, theme=theme, default_range="All"), height=dc.total_height(len(panes)), scrolling=False)
+    tabs = st.tabs(["Compare all", "Target history"])
+    with tabs[0]:
+        compare_all({("SPX" if n == "SPY" else n): nav[n] for n in nav.columns})
+    with tabs[1]:
+        st.dataframe(tg.sort_values(["date", "variant"], ascending=[False, True]), width="stretch", height=420, hide_index=True)
 
 else:
     v2 = load_csv(V2_LOG, parse_dates=["date"])
