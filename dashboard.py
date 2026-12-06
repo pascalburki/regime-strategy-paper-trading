@@ -226,8 +226,12 @@ def returns_table(r, spx, gran):
 
 def trades_ui(t, time_col, cols, key):
     t = t.copy()
-    if not np.issubdtype(t[time_col].dtype, np.datetime64):
-        t[time_col] = pd.to_datetime(t[time_col], utc=True, errors="coerce").dt.tz_convert("America/New_York").dt.tz_localize(None)
+    col = t[time_col]
+    if not pd.api.types.is_datetime64_any_dtype(col):
+        col = pd.to_datetime(col, utc=True, errors="coerce")
+    if getattr(col.dt, "tz", None) is not None:
+        col = col.dt.tz_convert("America/New_York").dt.tz_localize(None)
+    t[time_col] = col
     c1, c2, c3 = st.columns([2, 1, 2])
     syms = c1.multiselect("Symbols", sorted(t["symbol"].unique()), default=sorted(t["symbol"].unique()), key=f"sym_{key}")
     sides = c2.multiselect("Side", ["buy", "sell"], default=["buy", "sell"], key=f"side_{key}")
